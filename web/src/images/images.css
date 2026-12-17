@@ -1,0 +1,54 @@
+/* OWNER: S17 web-images. Images in the note and the upload placeholder. */
+.ProseMirror img.img-asset {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+  border-radius: var(--radius-sm);
+  background: var(--paper-sunk);
+  cursor: default;
+}
+.ProseMirror img.img-asset[data-missing] {
+  min-width: 2em;
+  min-height: 1.2em;
+  outline: 1px dashed var(--rule-strong);
+}
+.ProseMirror img.img-asset.ProseMirror-selectednode {
+  outline: 2px solid var(--anchor);
+  outline-offset: 2px;
+}
+.img-uploading,
+.img-upload-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  margin: 0 0.15em;
+  padding: 0.15em 0.7em;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--ui-small);
+  line-height: 1.6;
+  color: var(--faint);
+  user-select: none;
+  vertical-align: baseline;
+}
+.img-upload-error {
+  border-style: solid;
+  border-color: var(--rule);
+  color: var(--graphite);
+}
+.img-uploading-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--anchor);
+  animation: img-breathe var(--dur-breathe, 1.6s) var(--ease, ease-in-out) infinite alternate;
+}
+@keyframes img-breathe {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .img-uploading-dot { animation: none; }
+}

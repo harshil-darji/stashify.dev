@@ -3,7 +3,7 @@
 //   const alice = await t.login('alice@example.com');
 //   const res = await alice.post('/api/notes', { title: 'Hi' });
 //   await t.close();
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -74,6 +74,7 @@ export async function startTestServer(env: Record<string, string> = {}): Promise
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  let closing: Promise<void> | undefined;
   return {
     url,
     ctx,
@@ -91,7 +92,18 @@ export async function startTestServer(env: Record<string, string> = {}): Promise
       const body = (await res.json()) as { user: { id: string } };
       return client(url, cookie, body.user.id);
     },
-    close: () => new Promise<void>((resolve) => server.close(() => { ctx.db.close(); resolve(); })),
+    close: () => {
+      closing ??= new Promise<void>((resolve) => {
+        server.close(() => {
+          try { ctx.db.close(); } catch { /* already closed */ }
+          try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
+          resolve();
+        });
+        // Don't wait on keep-alive sockets or SSE streams a test left open.
+        server.closeAllConnections();
+      });
+      return closing;
+    },
   };
 }
 

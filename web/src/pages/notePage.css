@@ -1,0 +1,121 @@
+/* OWNER: S19 app-shell. Note page frame: quiet top bar, the centred sheet (column + margins),
+   chat drawer room, the AI notice and the opening skeleton. Classes: .np-* */
+
+.np { min-height: 100vh; position: relative; }
+
+/* ---------- top bar: faded until needed ---------- */
+.np-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: linear-gradient(to bottom, var(--paper) 62%, transparent);
+  opacity: 0.55;
+  transition: opacity var(--dur) var(--ease);
+}
+.np-top:hover,
+.np-top:focus-within { opacity: 1; }
+.np-top-start { width: 44px; flex: none; } /* room for the sidebar toggle */
+.np-top-end { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* ---------- the sheet ---------- */
+.np-page {
+  padding: 8px 24px 40vh;
+  overflow-x: clip;
+  transition: padding-right var(--dur) var(--ease);
+}
+.np-sheet {
+  position: relative;
+  width: 100%;
+  max-width: var(--column);
+  margin: 0 auto;
+}
+.np-column { position: relative; min-width: 0; }
+
+/* Right margin only (900–1200px, or placement 'right'): nudge the column left to make room. */
+@media (min-width: 900px) and (max-width: 1199.98px) {
+  .np-sheet { max-width: min(var(--column), calc(100vw - var(--margin-col) - var(--margin-gap) - 72px)); margin-left: max(24px, calc((100vw - var(--column) - var(--margin-col) - var(--margin-gap)) / 2 - 24px)); }
+}
+@media (min-width: 1200px) {
+  .np[data-placement='right'] .np-sheet { transform: translateX(calc(-1 * (var(--margin-col) + var(--margin-gap)) / 2)); }
+}
+
+/* Chat drawer open: on wide screens keep the drawer AND one margin beside the column visible
+   (the margin measures the space next to the column); below that the drawer overlays. */
+@media (min-width: 1100px) {
+  .np[data-chat='open'] .np-page { padding-right: calc(var(--chat-w) + var(--margin-col) + var(--margin-gap)); }
+  .np[data-chat='open'] .np-sheet { margin-left: auto; margin-right: 0; transform: none; }
+}
+.np-chat { display: contents; }
+
+/* ---------- AI notice: one calm line, never in the way ---------- */
+.np-notice {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 19;
+  width: fit-content;
+  max-width: min(640px, calc(100vw - 32px));
+  margin: -8px auto 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--pill);
+  background: var(--paper-raised);
+  color: var(--graphite);
+  font-size: var(--ui-size);
+  line-height: 1.45;
+  animation: app-rise var(--dur) var(--ease) both;
+}
+.np-notice-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.np-notice-text { margin: 0; }
+.np-notice-safe { color: var(--faint); }
+.np-notice-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--faint);
+}
+.np-notice-close:hover { background: var(--paper-sunk); color: var(--ink); }
+
+/* ---------- opening skeleton (shown only for a beat) ---------- */
+.np-skeleton {
+  display: grid;
+  gap: 14px;
+  padding-top: 28px;
+  opacity: 0;
+  animation: app-fade-in var(--dur) var(--ease) 300ms forwards;
+}
+.np-skeleton span { display: block; height: 14px; border-radius: 4px; background: var(--paper-sunk); }
+.np-skeleton .np-skeleton-title { height: 30px; width: 46%; margin-bottom: 10px; }
+.np-skeleton .np-skeleton-short { width: 62%; }
+
+/* ---------- small screens ---------- */
+@media (max-width: 899.98px) {
+  .np-top { padding: 0 10px; }
+  .np-page { padding: 4px 18px 40vh; }
+  .np-notice { border-radius: var(--radius); }
+}
+
+@media print {
+  .np-top, .np-notice, .np-chat { display: none !important; }
+  .np-page { padding: 0; }
+}

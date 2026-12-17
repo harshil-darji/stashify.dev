@@ -1,0 +1,417 @@
+/* OWNER: S10 note-header. Tokens only (styles/tokens.css). Class prefix: .hdr- */
+
+.hdr {
+  position: relative;
+  margin: 0 0 18px;
+  font-family: var(--font-user);
+  font-size: 13.5px;
+  color: var(--graphite);
+}
+
+.hdr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  min-height: 32px;
+  opacity: 0.5;
+  transition: opacity 180ms var(--ease);
+}
+.hdr-row:hover,
+.hdr-row:focus-within,
+.hdr-row:has([data-open]),
+.hdr-row:has(.hdr-goal[data-focused]) {
+  opacity: 1;
+}
+
+.hdr-spacer {
+  flex: 1 1 auto;
+}
+
+/* ---------- buttons ---------- */
+.hdr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  color: var(--graphite);
+  font: inherit;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease), color 160ms var(--ease);
+}
+.hdr-btn:hover,
+.hdr-menu[data-open] > .hdr-btn {
+  background: var(--paper-sunk);
+  color: var(--ink);
+}
+.hdr-btn:focus-visible,
+.hdr-item:focus-visible,
+.hdr-goal-example:focus-visible,
+.hdr-goal-clear:focus-visible,
+.hdr-chip-btn:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 1px;
+}
+.hdr-btn-text {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hdr-caret {
+  color: var(--faint);
+}
+.hdr-icon-btn {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* on/off pills */
+.hdr-toggle[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--wash);
+}
+.hdr-toggle[aria-pressed='true']:hover {
+  background: var(--wash);
+}
+.hdr-toggle[aria-disabled='true'] {
+  color: var(--faint);
+  cursor: not-allowed;
+  background: transparent;
+}
+
+/* tooltip (hover or keyboard focus) */
+.hdr-tipwrap {
+  position: relative;
+  display: inline-flex;
+}
+.hdr-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 30;
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -2px);
+  transition: opacity 160ms var(--ease) 300ms, transform 160ms var(--ease) 300ms, visibility 0s linear 460ms;
+}
+.hdr-tipwrap:hover .hdr-tip,
+.hdr-tipwrap:focus-within .hdr-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition-delay: 300ms, 300ms, 0s;
+}
+
+/* ---------- goal ---------- */
+.hdr-goal {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 4px 0 10px;
+  border-radius: 15px;
+  transition: background-color 160ms var(--ease);
+}
+.hdr-goal:hover,
+.hdr-goal[data-focused] {
+  background: var(--paper-sunk);
+}
+.hdr-goal-icon {
+  display: inline-flex;
+  padding-top: 7px;
+  color: var(--faint);
+}
+.hdr-goal:not([data-empty]) .hdr-goal-icon {
+  color: var(--anchor);
+}
+.hdr-goal-field {
+  field-sizing: content;
+  display: block;
+  min-width: 13ch;
+  max-width: 34ch;
+  min-height: 30px;
+  max-height: 6.6em;
+  margin: 0;
+  padding: 6px 2px 6px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow-y: auto;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.35;
+}
+.hdr-goal-field::placeholder {
+  color: var(--graphite);
+  opacity: 1;
+}
+.hdr-goal[data-focused] .hdr-goal-field {
+  max-width: 44ch;
+}
+.hdr-goal[data-focused] {
+  outline: 1px solid var(--rule);
+}
+.hdr-goal-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 160ms var(--ease);
+}
+.hdr-goal:hover .hdr-goal-clear,
+.hdr-goal[data-focused] .hdr-goal-clear,
+.hdr-goal-clear:focus-visible {
+  opacity: 1;
+}
+.hdr-goal-clear:hover {
+  color: var(--ink);
+}
+.hdr-goal-pop {
+  width: 300px;
+}
+.hdr-goal-examples {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hdr-goal-example {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hdr-goal-example:hover,
+.hdr-goal-example:focus-visible {
+  background: var(--paper-sunk);
+}
+
+/* ---------- popovers & menus ---------- */
+.hdr-menu {
+  position: relative;
+  display: inline-flex;
+}
+.hdr-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 220px;
+  max-width: min(340px, 90vw);
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  animation: hdr-in 180ms var(--ease);
+}
+.hdr-pop-start {
+  left: 0;
+}
+.hdr-pop-end {
+  right: 0;
+}
+@keyframes hdr-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.hdr-pop-title,
+.hdr-group {
+  margin: 4px 10px 4px;
+  color: var(--faint);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.hdr-pop-hint {
+  margin: 6px 10px 2px;
+  color: var(--faint);
+  font-size: 12px;
+}
+.hdr-list {
+  display: flex;
+  flex-direction: column;
+}
+.hdr-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 10px 7px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hdr-item:hover:not(:disabled),
+.hdr-item:focus-visible {
+  background: var(--paper-sunk);
+}
+.hdr-item:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+.hdr-item-mark {
+  flex: 0 0 16px;
+  display: inline-flex;
+  justify-content: center;
+  padding-top: 1px;
+  color: var(--anchor);
+}
+.hdr-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hdr-item-title {
+  color: var(--ink);
+}
+.hdr-item-desc {
+  color: var(--graphite);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.hdr-item-quiet {
+  color: var(--graphite);
+}
+.hdr-item-danger {
+  color: var(--danger);
+}
+.hdr-item-danger[data-armed] {
+  background: var(--paper-sunk);
+  font-weight: 600;
+}
+.hdr-sep {
+  height: 1px;
+  margin: 5px 6px;
+  background: var(--rule);
+}
+.hdr-empty {
+  margin: 6px 10px;
+  color: var(--faint);
+}
+
+/* ---------- notices ---------- */
+.hdr-notice {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 2px);
+  margin: 0;
+  color: var(--graphite);
+  font-size: 12.5px;
+}
+.hdr-notice:empty {
+  display: none;
+}
+.hdr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 3px 4px 3px 12px;
+  border-radius: var(--pill);
+  background: var(--paper-sunk);
+  color: var(--graphite);
+  font-size: 12.5px;
+}
+.hdr-chip-btn {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.hdr-chip-btn:hover {
+  background: var(--paper-raised);
+}
+
+.hdr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- "Only my words": hide the AI's marks (anchors, margin cards, connectors) ---------- */
+:root[data-words-only] .anchor,
+:root[data-words-only] .anchor.is-active {
+  text-decoration: none;
+  background: none;
+  cursor: text;
+}
+:root[data-words-only] [data-testid='thread'],
+:root[data-words-only] [class^='margin-'],
+:root[data-words-only] [class*=' margin-'],
+:root[data-words-only] [class^='anchor-'],
+:root[data-words-only] [class*=' anchor-'] {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+@media (max-width: 899px) {
+  .hdr-row {
+    opacity: 1;
+  }
+  .hdr-goal-field {
+    max-width: 24ch;
+  }
+  .hdr-btn-text {
+    max-width: 12ch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hdr-row,
+  .hdr-btn,
+  .hdr-tip,
+  .hdr-goal,
+  .hdr-goal-clear {
+    transition: none;
+  }
+  .hdr-pop {
+    animation: none;
+  }
+}

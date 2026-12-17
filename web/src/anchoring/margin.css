@@ -1,0 +1,297 @@
+/* OWNER: S07 anchoring-margin. The margin layer: cards beside the column (one or two margins),
+   the hand-drawn connector, inline cards on narrow screens, the marks popover and the footer.
+   No card boxes in the margin: the thread card itself (S09) carries the serif text and rule. */
+
+.margin-host {
+  position: relative;
+}
+
+/* ---- layer ---- */
+
+.margin-layer--margin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.margin-layer--inline,
+.margin-layer--marks {
+  position: static;
+  display: block;
+}
+
+/* ---- slots ---- */
+
+.margin-slot {
+  position: absolute;
+  top: 0;
+  pointer-events: auto;
+  will-change: transform;
+  outline: none;
+  border-radius: var(--radius);
+  animation: margin-in 220ms var(--ease) both;
+}
+
+.margin-slot--right {
+  left: calc(100% + var(--margin-gutter, var(--margin-gap, 40px)));
+}
+
+.margin-slot--left {
+  right: calc(100% + var(--margin-gutter, var(--margin-gap, 40px)));
+}
+
+.margin-slot.is-placed {
+  transition: transform 200ms var(--ease);
+}
+
+.margin-slot.is-active {
+  z-index: 1;
+}
+
+.margin-slot:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 4px;
+}
+
+@keyframes margin-in {
+  from {
+    opacity: 0;
+    filter: blur(1px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+/* ---- connector: a quick pen stroke across the gutter ---- */
+
+.margin-connector {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.margin-connector--right {
+  left: 100%;
+}
+
+.margin-connector--left {
+  right: 100%;
+}
+
+.margin-connector-line,
+.margin-connector-echo {
+  fill: none;
+  stroke: var(--anchor);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: margin-ink 220ms var(--ease) forwards;
+}
+
+.margin-connector-line {
+  stroke-width: 1.5;
+}
+
+.margin-connector-echo {
+  stroke-width: 0.8;
+  opacity: 0.45;
+  animation-delay: 40ms;
+}
+
+.margin-connector-dot {
+  fill: var(--anchor);
+  opacity: 0;
+  animation: margin-dot 160ms var(--ease) 160ms forwards;
+}
+
+@keyframes margin-ink {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes margin-dot {
+  to {
+    opacity: 0.9;
+  }
+}
+
+/* ---- footer ---- */
+
+.margin-footer-slot {
+  position: absolute;
+  left: calc(100% + var(--margin-gutter, var(--margin-gap, 40px)));
+  pointer-events: auto;
+  transition: top 200ms var(--ease);
+}
+
+.margin-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-family: var(--font-user);
+  font-size: 13.5px;
+  color: var(--faint);
+  opacity: 0.75;
+  transition: opacity 160ms var(--ease);
+}
+
+.margin-footer:hover,
+.margin-footer:focus-within {
+  opacity: 1;
+}
+
+.margin-layer--inline .margin-footer,
+.margin-layer--marks .margin-footer {
+  margin: 28px 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.margin-footer-btn {
+  font: inherit;
+  color: var(--graphite);
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  cursor: pointer;
+  text-decoration: underline dotted var(--faint) 1px;
+  text-underline-offset: 3px;
+}
+
+.margin-footer-btn:hover {
+  color: var(--ink);
+}
+
+.margin-footer-btn:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.margin-footer-btn--quiet {
+  color: var(--faint);
+  flex: none;
+}
+
+.margin-lost-panel {
+  margin-top: 4px;
+  padding-left: 10px;
+  border-left: 1px solid var(--rule);
+}
+
+.margin-lost-hint {
+  margin: 0 0 6px;
+  color: var(--faint);
+}
+
+.margin-lost-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.margin-lost-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.margin-lost-quote {
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--graphite);
+}
+
+/* ---- narrow screens: inline cards under the paragraph ---- */
+
+.margin-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 2px 14px;
+  border-left: 1.5px solid var(--rule);
+  font-size: 15.5px;
+}
+
+.margin-inline-slot {
+  outline: none;
+  border-radius: 6px;
+  animation: margin-in 220ms var(--ease) both;
+}
+
+.margin-inline-slot.is-active {
+  border-left: 1.5px solid var(--anchor);
+  margin-left: -15.5px;
+  padding-left: 14px;
+}
+
+.margin-inline-slot:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 3px;
+}
+
+/* ---- placement 'marks': popover ---- */
+
+.margin-popover {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  padding: 14px 16px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  outline: none;
+}
+
+.margin-popover.is-placed {
+  opacity: 1;
+  transition: opacity 160ms var(--ease);
+}
+
+.margin-popover:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .margin-slot,
+  .margin-inline-slot {
+    animation: none;
+  }
+  .margin-slot.is-placed,
+  .margin-footer-slot,
+  .margin-popover.is-placed {
+    transition: none;
+  }
+  .margin-connector-line,
+  .margin-connector-echo,
+  .margin-connector-dot {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  .margin-connector-echo {
+    opacity: 0.45;
+  }
+}

@@ -10,6 +10,7 @@ export default defineConfig({
   server: {
     port: Number(process.env.WEB_PORT ?? 5173),
     proxy: {
+      // SSE (ask/answer/reply/chat) streams through this proxy unbuffered.
       '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false },
     },
   },
@@ -17,5 +18,8 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: true,
+    target: 'es2022',
+    // The editor (Tiptap + KaTeX + highlight.js) is one deliberate chunk; don't nag about it.
+    chunkSizeWarningLimit: 2000,
   },
 });

@@ -1,6 +1,10 @@
 /* OWNER: S19 app-shell. Design tokens (see PLAN.md "Visual language"). Every slice styles with
-   these variables only; no raw hex outside this file. Diagram SVGs use the same names. */
+   these variables only; no raw hex outside this file. Diagram SVGs use the same names.
+   Theme: <html data-theme="light|dark"> wins; with no data-theme (or "system") the OS decides. */
 :root {
+  color-scheme: light;
+
+  /* paper + ink */
   --paper: #f4f1ea;
   --paper-raised: #fbf9f4;
   --paper-sunk: #ebe7dd;
@@ -8,12 +12,17 @@
   --graphite: #55514a;
   --faint: #928c80;
   --rule: #e0dbcf;
+  --rule-strong: #cdc6b6;
   --wash: rgba(176, 132, 52, 0.14);
   --anchor: #a9802f;
+  --anchor-ink: #7d5d1f; /* ochre text on paper (AA) */
+  --selection: rgba(169, 128, 47, 0.22);
+  --scrim: rgba(35, 33, 29, 0.28);
   --ai-ink: var(--ink-graphite);
   --danger: #a1453a;
   --ok: #4d6b48;
 
+  /* AI ink colours (user setting inkColor -> --ai-ink) */
   --ink-graphite: #3c3a36;
   --ink-indigo: #34407a;
   --ink-moss: #46613a;
@@ -22,32 +31,68 @@
   --ink-teal: #2b6466;
   --ink-ochre: #8a6420;
 
+  /* type */
   --font-user: 'Figtree Variable', 'Figtree', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-voice: 'Literata Variable', 'Literata', ui-serif, Georgia, 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
   /* Aliases used inside model-drawn SVG (keep both names stable). */
   --font-sans: var(--font-user);
+  --font-ai: var(--font-voice);
+  --font-ai-style: normal; /* applyPrefs: aiLettering 'sans' -> Figtree italic */
 
   --text-size: 17px;
   --line: 1.75;
+  --title-size: 38px;
+  --title-weight: 600;
+  --title-tracking: -0.015em;
+  --ai-size: 15.5px;
+  --ai-line: 1.6;
+  --ui-size: 13.5px;
+  --ui-small: 12.5px;
+
+  /* layout */
   --column: 680px;
-  --margin-col: 260px;
+  --margin-col: clamp(200px, calc((100vw - var(--column)) / 2 - 64px), 280px); /* width of one margin */
+  --margin-gap: 40px;
+  --sidebar-w: 272px;
+  --chat-w: 400px;
+  --topbar-h: 52px;
   --radius: 10px;
+  --radius-sm: 6px;
   --pill: 999px;
   --shadow: 0 1px 2px rgba(35, 33, 29, 0.06), 0 8px 24px rgba(35, 33, 29, 0.06);
+  --shadow-lift: 0 2px 4px rgba(35, 33, 29, 0.06), 0 16px 40px rgba(35, 33, 29, 0.1);
+
+  /* layers */
+  --z-sidebar: 30;
+  --z-drawer: 40;
+  --z-popover: 50;
+  --z-dialog: 60;
+  --z-toast: 70;
+
+  /* motion */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 160ms;
+  --dur: 220ms;
+  --dur-breathe: 2400ms;
 }
 
+/* Dark: explicit choice, or the OS when the theme follows the system. */
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --paper: #191816;
   --paper-raised: #211f1c;
   --paper-sunk: #131210;
   --ink: #ebe6dc;
   --graphite: #b3ada2;
-  --faint: #7d776c;
+  --faint: #8a8478;
   --rule: #34312c;
+  --rule-strong: #46423b;
   --wash: rgba(214, 170, 90, 0.16);
   --anchor: #cfa45a;
+  --anchor-ink: #dcb672;
+  --selection: rgba(207, 164, 90, 0.26);
+  --scrim: rgba(0, 0, 0, 0.45);
   --danger: #d27c6f;
   --ok: #94b68c;
   --ink-graphite: #d9d3c8;
@@ -58,4 +103,52 @@
   --ink-teal: #8cc7c6;
   --ink-ochre: #ddb469;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
+  --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    color-scheme: dark;
+    --paper: #191816;
+    --paper-raised: #211f1c;
+    --paper-sunk: #131210;
+    --ink: #ebe6dc;
+    --graphite: #b3ada2;
+    --faint: #8a8478;
+    --rule: #34312c;
+    --rule-strong: #46423b;
+    --wash: rgba(214, 170, 90, 0.16);
+    --anchor: #cfa45a;
+    --anchor-ink: #dcb672;
+    --selection: rgba(207, 164, 90, 0.26);
+    --scrim: rgba(0, 0, 0, 0.45);
+    --danger: #d27c6f;
+    --ok: #94b68c;
+    --ink-graphite: #d9d3c8;
+    --ink-indigo: #a9b4ec;
+    --ink-moss: #a9c79a;
+    --ink-rust: #e09a7c;
+    --ink-plum: #d3a3c9;
+    --ink-teal: #8cc7c6;
+    --ink-ochre: #ddb469;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
+    --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* Text sizes (applyPrefs may set --text-size directly; these are the named steps). */
+:root[data-text-size='small'] { --text-size: 15.5px; }
+:root[data-text-size='large'] { --text-size: 19px; }
+
+/* AI ink choice by attribute, for anything that prefers attributes over inline vars. */
+:root[data-ink='indigo'] { --ai-ink: var(--ink-indigo); }
+:root[data-ink='moss'] { --ai-ink: var(--ink-moss); }
+:root[data-ink='rust'] { --ai-ink: var(--ink-rust); }
+:root[data-ink='plum'] { --ai-ink: var(--ink-plum); }
+:root[data-ink='teal'] { --ai-ink: var(--ink-teal); }
+:root[data-ink='ochre'] { --ai-ink: var(--ink-ochre); }
+:root[data-ai-lettering='sans'] { --font-ai: var(--font-user); --font-ai-style: italic; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur: 0ms; }
 }

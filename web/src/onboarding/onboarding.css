@@ -1,0 +1,27 @@
+/* OWNER: S19 app-shell. First-run name card. */
+.ob-card {
+  margin: 0 0 28px;
+  padding: 18px 20px 16px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  animation: app-rise var(--dur) var(--ease) both;
+}
+.ob-title { margin: 0 0 2px; font-size: 19px; line-height: 1.4; font-style: italic; }
+.ob-hint { margin: 0 0 14px; color: var(--graphite); font-size: var(--ui-size); line-height: 1.5; }
+.ob-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ob-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font-size: 15px;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.ob-input::placeholder { color: var(--faint); }
+.ob-input:focus-visible { outline: none; border-color: var(--anchor); box-shadow: 0 0 0 3px var(--wash); }
+.ob-row .app-pill { height: 36px; padding: 0 16px; }

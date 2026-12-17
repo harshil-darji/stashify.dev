@@ -78,20 +78,56 @@ export function findQuote(
   quote: string,
   hint?: { blockIndex?: number; occurrence?: number },
 ): QuoteMatch | null {
+  return findQuoteIn(blocks.map((b) => normalizeWithMap(b)), quote, hint);
+}
+
+/**
+ * Same as `findQuote`, over blocks that are already normalised (callers that anchor many
+ * quotes per pass normalise each block once). Ambiguity is resolved in this order:
+ *  1. the hinted block, at the stored occurrence (or the nearest one that still exists);
+ *  2. the other blocks, nearest to the hint first (ties: the earlier block), first occurrence.
+ * Without a hint, the first occurrence in document order wins.
+ */
+export function findQuoteIn(
+  blocks: readonly NormalizedText[],
+  quote: string,
+  hint?: { blockIndex?: number; occurrence?: number },
+): QuoteMatch | null {
   const q = normalizeQuote(quote);
   if (!q) return null;
-  const order: number[] = blocks.map((_, i) => i);
+  const n = blocks.length;
   const h = hint?.blockIndex;
-  if (h !== undefined && h >= 0 && h < blocks.length) {
-    order.sort((a, b) => Math.abs(a - h) - Math.abs(b - h) || a - b);
-  }
-  for (const bi of order) {
-    const n = normalizeWithMap(blocks[bi]);
-    const hits = allIndexes(n.text, q);
-    if (hits.length === 0) continue;
-    const want = bi === h ? Math.min(hint?.occurrence ?? 0, hits.length - 1) : 0;
+  const hinted = h !== undefined && Number.isInteger(h) && h >= 0 && h < n ? h : undefined;
+  const visit = (bi: number): QuoteMatch | null => {
+    const nb = blocks[bi];
+    if (nb.text.length < q.length) return null;
+    const hits = allIndexes(nb.text, q);
+    if (hits.length === 0) return null;
+    const wanted = bi === hinted ? Math.max(0, Math.floor(hint?.occurrence ?? 0)) : 0;
+    const want = Math.min(wanted, hits.length - 1);
     const at = hits[want];
-    return { blockIndex: bi, start: n.map[at], end: n.map[at + q.length - 1] + 1, occurrence: want };
+    return { blockIndex: bi, start: nb.map[at], end: nb.map[at + q.length - 1] + 1, occurrence: want };
+  };
+  if (hinted === undefined) {
+    for (let bi = 0; bi < n; bi++) {
+      const m = visit(bi);
+      if (m) return m;
+    }
+    return null;
+  }
+  // Walk outwards from the hint: h, h-1, h+1, h-2, h+2, ... (earlier block first on ties).
+  for (let d = 0; d < n; d++) {
+    const before = hinted - d;
+    const after = hinted + d;
+    if (before < 0 && after >= n) break;
+    if (before >= 0) {
+      const m = visit(before);
+      if (m) return m;
+    }
+    if (d > 0 && after < n) {
+      const m = visit(after);
+      if (m) return m;
+    }
   }
   return null;
 }

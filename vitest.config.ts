@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
+    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx', 'web/src/**/__tests__/**/*.test.tsx'],
     environment: 'node',
     testTimeout: 20_000,
     pool: 'forks',

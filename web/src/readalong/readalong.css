@@ -1,0 +1,57 @@
+/* OWNER: S08 readalong-client. Tokens only (styles/tokens.css). */
+.ra-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  font: 13.5px/1.4 var(--font-user);
+  color: var(--graphite);
+}
+
+.ra-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--pill);
+  background: var(--anchor);
+  animation: ra-breathe 2.4s var(--ease) infinite;
+  flex: none;
+}
+
+@keyframes ra-breathe {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+.ra-progress,
+.ra-offline,
+.ra-undo {
+  color: var(--faint);
+}
+
+.ra-link {
+  font: inherit;
+  color: var(--graphite);
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+  border-radius: 4px;
+}
+.ra-link:hover { color: var(--ink); }
+.ra-link:focus-visible { outline: 2px solid var(--anchor); outline-offset: 2px; }
+
+.ra-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ra-dot { animation: none; opacity: 0.8; }
+}

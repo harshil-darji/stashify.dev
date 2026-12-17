@@ -1,0 +1,445 @@
+/* OWNER: S09 threads-ui. Thread cards, AI text, reply box, menu, full view, toasts.
+   Tokens only (web/src/styles/tokens.css). */
+
+/* ---------- AI text (serif voice) ---------- */
+.ai-text {
+  font-family: var(--font-voice);
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--ai-ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+}
+.ai-text > :first-child { margin-top: 0; }
+.ai-text > :last-child { margin-bottom: 0; }
+.ai-text p,
+.ai-text ul,
+.ai-text ol,
+.ai-text blockquote,
+.ai-text pre { margin: 0 0 0.6em; }
+.ai-text ul,
+.ai-text ol { padding-left: 1.2em; }
+.ai-text li + li { margin-top: 0.15em; }
+.ai-text li::marker { color: var(--faint); }
+.ai-text strong { font-weight: 620; }
+.ai-text em { font-style: italic; }
+.ai-text .ai-h { margin-bottom: 0.3em; }
+.ai-text blockquote {
+  padding-left: 0.8em;
+  border-left: 1px solid var(--rule);
+  color: var(--graphite);
+  font-style: italic;
+}
+.ai-text .ai-code,
+.ai-text .ai-pre {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  background: var(--paper-sunk);
+  border-radius: 4px;
+}
+.ai-text .ai-code { padding: 0.05em 0.3em; }
+.ai-text .ai-pre {
+  padding: 0.6em 0.75em;
+  overflow-x: auto;
+  white-space: pre;
+  line-height: 1.5;
+}
+.ai-text a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.ai-text a:hover { text-decoration-color: var(--anchor); }
+.ai-text .ai-cite {
+  font-family: var(--font-sans);
+  font-size: 0.68em;
+  line-height: 0;
+  margin-left: 0.1em;
+  vertical-align: super;
+}
+.ai-text .ai-cite a {
+  display: inline-block;
+  min-width: 1.35em;
+  padding: 0.05em 0.3em;
+  border-radius: var(--pill);
+  background: var(--paper-sunk);
+  color: var(--graphite);
+  text-align: center;
+  text-decoration: none;
+}
+.ai-text .ai-cite a:hover,
+.ai-text .ai-cite a:focus-visible { background: var(--wash); color: var(--ink); }
+
+/* Ink-in: each new word arrives from faint and a touch soft. */
+.ai-w {
+  display: inline;
+  animation: ai-ink 220ms var(--ease) backwards;
+}
+@keyframes ai-ink {
+  from { opacity: 0; filter: blur(1px); }
+  to { opacity: 1; filter: none; }
+}
+
+/* Streaming caret: a thin ink stroke after the last line. */
+.ai-text.is-streaming > p:last-child::after,
+.ai-text.is-streaming > ul:last-child > li:last-child::after,
+.ai-text.is-streaming > ol:last-child > li:last-child::after,
+.ai-caret {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 1px;
+  margin-left: 0.2em;
+  vertical-align: 0.25em;
+  background: var(--anchor);
+  animation: ai-caret 1s ease-in-out infinite;
+}
+@keyframes ai-caret {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+/* ---------- the card ---------- */
+.thread {
+  position: relative;
+  padding: 10px 12px 8px 14px;
+  border-left: 1px solid var(--rule);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 180ms var(--ease), box-shadow 180ms var(--ease), border-color 180ms var(--ease);
+}
+.thread--left {
+  border-left: 0;
+  border-right: 1px solid var(--rule);
+  border-radius: var(--radius) 0 0 var(--radius);
+  padding: 10px 14px 8px 12px;
+}
+.thread:hover { border-color: var(--faint); }
+.thread:focus-visible { outline: 2px solid var(--anchor); outline-offset: 2px; }
+.thread.is-active {
+  cursor: default;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+  border-color: var(--anchor);
+}
+.thread--popover,
+.thread--inline {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+}
+.thread--inline { margin: 6px 0 14px; }
+.thread--popover { box-shadow: var(--shadow); max-width: 340px; }
+.thread--share { cursor: default; }
+.thread.is-resolved .thread-body { opacity: 0.72; }
+.thread.is-arriving { animation: thread-arrive 220ms var(--ease) both; }
+@keyframes thread-arrive {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+.thread-body { display: flex; flex-direction: column; gap: 10px; }
+.thread-msg { min-width: 0; }
+.thread-msg--user {
+  padding-left: 10px;
+  border-left: 2px solid var(--rule);
+}
+.thread-user-text {
+  margin: 0;
+  font-family: var(--font-user);
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.thread-more-count {
+  margin: -4px 0 0;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+/* "Thinking": a short ink line that draws itself, slowly. */
+.thread-thinking {
+  display: block;
+  width: 56px;
+  height: 10px;
+  padding-top: 6px;
+}
+.thread-thinking > span {
+  display: block;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--ai-ink);
+  opacity: 0.55;
+  transform-origin: left center;
+  animation: thread-think 1.4s var(--ease) infinite;
+}
+@keyframes thread-think {
+  0% { transform: scaleX(0.1); opacity: 0.2; }
+  60% { transform: scaleX(1); opacity: 0.6; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* ---------- sources ---------- */
+.thread-sources {
+  margin-top: 8px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--graphite);
+}
+.thread-sources-label {
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.thread-sources ol { margin: 0; padding-left: 1.5em; }
+.thread-sources li::marker { color: var(--faint); font-variant-numeric: tabular-nums; }
+.thread-sources a {
+  color: var(--graphite);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 2px;
+}
+.thread-sources a:hover { color: var(--ink); text-decoration-color: var(--anchor); }
+.thread-source-host { color: var(--faint); }
+
+/* ---------- actions ---------- */
+.thread-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  min-height: 28px;
+}
+.thread-meta {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.thread-actions-buttons { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+
+/* Quiet until the card is active, hovered or holds focus. */
+.thread:not(.is-active):not(.thread--share) .thread-actions { opacity: 0; transition: opacity 160ms var(--ease); }
+.thread:not(.is-active):hover .thread-actions,
+.thread:not(.is-active):focus-within .thread-actions { opacity: 1; }
+@media (hover: none) {
+  .thread:not(.is-active) .thread-actions { opacity: 0.8; }
+}
+
+.thread-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  color: var(--graphite);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease), color 160ms var(--ease);
+}
+.thread-btn:hover { background: var(--paper-sunk); color: var(--ink); }
+.thread-btn:focus-visible { outline: 2px solid var(--anchor); outline-offset: 1px; }
+.thread-btn:disabled { opacity: 0.4; cursor: default; background: transparent; }
+.thread-btn.is-on { color: var(--anchor); }
+.thread-icon { display: block; }
+
+/* ---------- overflow menu ---------- */
+.thread-more { position: relative; }
+.thread-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  min-width: 168px;
+  padding: 4px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  animation: thread-arrive 160ms var(--ease) both;
+}
+.thread-menu-item {
+  text-align: left;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.thread-menu-item:hover,
+.thread-menu-item:focus-visible { background: var(--paper-sunk); outline: none; }
+.thread-menu-item:disabled { color: var(--faint); cursor: default; }
+
+/* ---------- reply box ---------- */
+.thread-reply {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--paper);
+  transition: border-color 160ms var(--ease);
+}
+.thread-reply:focus-within { border-color: var(--faint); }
+.thread-reply-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  max-height: 220px;
+  padding: 4px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font-family: var(--font-user);
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.thread-reply-input::placeholder { color: var(--faint); }
+.thread-reply-send { flex: none; }
+.thread-hint {
+  flex-basis: 100%;
+  margin: 2px 0 2px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--graphite);
+}
+
+/* ---------- full screen ---------- */
+.thread-full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow-y: auto;
+  background: var(--paper);
+  animation: thread-full-in 200ms var(--ease) both;
+}
+@keyframes thread-full-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.thread-full-inner {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 56px 24px 80px;
+}
+.thread-full-inner .ai-text { font-size: 18px; line-height: 1.65; }
+.thread-full-inner .thread-user-text { font-size: 16px; }
+.thread-full-inner .thread-body { gap: 18px; }
+.thread-full-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.thread-full-quote {
+  flex: 1;
+  margin: 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--anchor);
+  font-family: var(--font-user);
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--graphite);
+}
+.thread-full .thread-actions { margin-top: 18px; }
+
+/* ---------- toasts ---------- */
+.thread-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 80;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.thread-toast {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--pill);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: var(--shadow);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  animation: thread-arrive 180ms var(--ease) both;
+}
+.thread-toast-action {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  color: var(--paper);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.thread-toast-action:hover { background: rgba(127, 127, 127, 0.2); }
+.thread-toast-action:focus-visible { outline: 2px solid var(--anchor); outline-offset: 1px; }
+
+.thread-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 899px) {
+  .thread-btn { width: 36px; height: 36px; }
+  .thread-full-inner { padding: 32px 18px 64px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-w,
+  .thread.is-arriving,
+  .thread-menu,
+  .thread-full,
+  .thread-toast { animation: none; }
+  .ai-caret,
+  .ai-text.is-streaming > p:last-child::after,
+  .ai-text.is-streaming > ul:last-child > li:last-child::after,
+  .ai-text.is-streaming > ol:last-child > li:last-child::after { animation: none; opacity: 0.6; }
+  .thread-thinking > span { animation: none; transform: none; opacity: 0.4; }
+  .thread,
+  .thread-actions,
+  .thread-btn { transition: none; }
+}

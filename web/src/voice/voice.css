@@ -1,0 +1,114 @@
+/* OWNER: S18 voice. Bottom-right dictation hint and listening indicator. Tokens only. */
+.voice-hint {
+  position: fixed;
+  right: 18px;
+  bottom: 16px;
+  z-index: var(--z-popover);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 36px));
+  padding: 5px 12px 5px 6px;
+  border-radius: var(--pill);
+  font-family: var(--font-sans);
+  font-size: var(--ui-small);
+  color: var(--graphite);
+  background: transparent;
+  opacity: 0.5;
+  transition: opacity var(--dur) var(--ease), background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.voice-hint:hover,
+.voice-hint:focus-within,
+.voice-hint.is-speaking,
+.voice-hint.is-listening {
+  opacity: 1;
+}
+.voice-hint.is-listening {
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+.voice-hint.is-beside-chat {
+  right: calc(var(--chat-w) + 18px);
+}
+.voice-hint.is-quiet {
+  padding-left: 12px;
+}
+
+.voice-mic {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--pill);
+  background: var(--paper-raised);
+  color: inherit;
+  cursor: pointer;
+}
+.voice-mic:focus-visible,
+.voice-stop:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 2px;
+}
+.voice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--pill);
+  background: var(--faint);
+}
+.is-listening .voice-dot {
+  background: var(--anchor);
+  animation: voice-breathe var(--dur-breathe) var(--ease) infinite;
+}
+
+.voice-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.voice-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.voice-interim {
+  font-family: var(--font-user);
+  font-style: italic;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.voice-error {
+  color: var(--danger);
+}
+
+.voice-stop {
+  flex: none;
+  border: 1px solid var(--rule);
+  border-radius: var(--pill);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: inherit;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+@keyframes voice-breathe {
+  0%, 100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-listening .voice-dot { animation: none; }
+  .voice-hint { transition: none; }
+}
+
+@media (max-width: 899px) {
+  .voice-hint .voice-label { white-space: normal; }
+  .voice-hint.is-beside-chat { right: 18px; bottom: auto; top: 12px; }
+}

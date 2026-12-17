@@ -1,0 +1,8 @@
+/* OWNER: S14 settings-memory. Pref hooks set by applyPrefs() on <html>. */
+:root[data-ai-lettering='sans'] {
+  --font-voice: var(--font-user);
+}
+:root[data-ai-lettering='sans'] .ai-voice,
+:root[data-ai-lettering='sans'] [data-testid='ai-text'] {
+  font-style: italic;
+}

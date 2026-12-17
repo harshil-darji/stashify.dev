@@ -1,0 +1,74 @@
+/* OWNER: S07 anchoring-margin. Styles for what the anchors extension draws inside the editor:
+   the dotted underline, the active wash, marks (placement 'marks') and inline-card hosts. */
+
+.ProseMirror .anchor {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--anchor);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  text-decoration-skip-ink: none;
+  border-radius: 3px;
+  transition: background-color 200ms var(--ease), box-shadow 200ms var(--ease);
+}
+
+.ProseMirror .anchor:hover {
+  text-decoration-style: solid;
+  text-decoration-thickness: 1px;
+}
+
+.ProseMirror .anchor.is-active {
+  background-color: var(--wash);
+  /* Let the wash breathe past the glyphs a little, line by line. */
+  box-shadow: 0 0 0 2px var(--wash);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* placement: 'marks' — a small ink ring after the quote opens the note in a popover. */
+.ProseMirror .anchor-mark {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  margin: 0 0.12em 0 0.22em;
+  vertical-align: 0.42em;
+  border: 1.5px solid var(--anchor);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease), transform 160ms var(--ease);
+}
+
+.ProseMirror .anchor-mark:hover {
+  transform: scale(1.15);
+}
+
+.ProseMirror .anchor-mark.is-active {
+  background-color: var(--anchor);
+}
+
+.ProseMirror .anchor-mark:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 2px;
+}
+
+/* Narrow screens: inline cards live in a non-editable host right after their paragraph. */
+.ProseMirror .anchor-inline {
+  display: block;
+  margin: 0.35em 0 1.1em;
+  white-space: normal;
+  cursor: default;
+  user-select: text;
+}
+
+.ProseMirror .anchor-inline:empty {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ProseMirror .anchor,
+  .ProseMirror .anchor-mark {
+    transition: none;
+  }
+}

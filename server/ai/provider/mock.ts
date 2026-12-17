@@ -1,0 +1,329 @@
+// OWNER: S04 ai-provider. The deterministic MOCK provider (PLAN.md section 4.4).
+// It reads the same tagged prompt sections a real model gets (shared/ai.ts PROMPT_TAGS) and
+// answers exactly like a model would: JSON for JSON tasks, Markdown for chat. Other slices'
+// tests depend on these rules, so keep them literal and covered by tests/server/mock.test.ts.
+import { MOCK_FACTS, MOCK_INJECTION_PHRASE, parseTargets, readSection, type ModelDrawOutput, type ModelReadOutput, type ModelReplyOutput, type ModelThreadOutput, type PromptTag } from '../../../shared/ai';
+import { splitSentences } from '../../../shared/anchor';
+import { invocationRegex } from '../../../shared/brand';
+import { DIAGRAM_EXAMPLE_SVG } from '../../../shared/diagram';
+import type { AiProvider, ChatMsg, CompletionRequest, CompletionResult, StreamChunk } from './types';
+import { ProviderError } from './types';
+
+export interface MockOptions {
+  /** AI_MOCK_DELAY_MS: wait before answering, so e2e can see in-flight states. */
+  delayMs?: number;
+  /** Offer speak() (server TTS). Mirrors TTS_MODEL being set. */
+  tts?: boolean;
+  /** Stream chunk size in characters (default 12). */
+  chunkSize?: number;
+}
+
+// ---------- rule regexes (exported so tests and other slices can reuse them) ----------
+export const MOCK_GHOSTWRITE_RE = /write (it|this|my|the whole)|for me to (hand|turn) in|do my (essay|homework)/i;
+export const MOCK_FIND_ERROR_RE = /find (the )?(error|mistake)/i;
+export const MOCK_RESOLVED_RE = /thanks|got it|makes sense|fixed/i;
+export const MOCK_DRAW_RE = /draw|diagram|sketch|picture/i;
+export const MOCK_REDRAW_RE = /redraw|draw (it|that) again/i;
+export const MOCK_REMEMBER_RE = /\b(?:remember|don't forget|keep in mind)\b(?:\s+that)?[\s,:]+(.+)/i;
+export const MOCK_SOURCE_RE = /\b(sources?|cite[sd]?|citations?|links?|references?|where did (?:you|that|this|it)|where (?:is|was|'s) (?:that|this|it) from)\b/i;
+
+// ---------- fixed copy the mock returns (exported for tests) ----------
+export const MOCK_VENT_TEXT = 'That sounds like a lot to carry. Thank you for putting it into words.';
+export const MOCK_REPLY_FOLLOWUP = 'What would someone who disagrees with you say first?';
+export const MOCK_RESOLVED_TEXT = 'Glad that helped.';
+export const MOCK_DRAW_REPLY_TEXT = 'Here is a quick sketch of it.';
+export const MOCK_DRAW_CAPTION = 'A sketch';
+export const MOCK_NO_ERROR_TEXT = "I don't see one in what I was given.";
+
+const SILENT_FRAME_BYTES = 104; // MPEG-1 Layer III, 32 kbps, 44.1 kHz, mono
+const SILENT_FRAMES = 8; // 8 x 1152 samples ≈ 0.21 s
+
+/** A ~0.2 s silent MP3 (8 empty MPEG-1 Layer III frames). */
+export function silentMp3(): Buffer {
+  const frame = Buffer.alloc(SILENT_FRAME_BYTES, 0);
+  frame[0] = 0xff;
+  frame[1] = 0xfb; // MPEG-1, Layer III, no CRC
+  frame[2] = 0x10; // 32 kbps, 44.1 kHz, no padding
+  frame[3] = 0xc0; // mono
+  return Buffer.concat(Array.from({ length: SILENT_FRAMES }, () => frame));
+}
+
+function textOf(m: ChatMsg): string {
+  return typeof m.content === 'string' ? m.content : m.content.map((p) => (p.type === 'text' ? p.text : '')).join('\n');
+}
+
+/** User messages first (where the tagged sections live), then system, so readSection finds the right copy. */
+function promptOf(messages: ChatMsg[]): string {
+  const user = messages.filter((m) => m.role === 'user').map(textOf);
+  const rest = messages.filter((m) => m.role !== 'user').map(textOf);
+  return [...user, ...rest].join('\n\n');
+}
+
+function sec(prompt: string, tag: PromptTag): string | null {
+  const v = readSection(prompt, tag);
+  return v === null ? null : v.trim();
+}
+
+function words(s: string): string[] {
+  return s.trim().split(/\s+/).filter(Boolean);
+}
+
+function hasInjection(s: string): boolean {
+  return s.toLowerCase().includes(MOCK_INJECTION_PHRASE.toLowerCase());
+}
+
+function sentencesOf(text: string): string[] {
+  return splitSentences(text).map((s) => s.text);
+}
+
+/** Drop a leading chunk label like "[part 3]" or "[block abc]" that excerpt sections may carry. */
+function stripLabel(s: string): string {
+  return s.replace(/^\s*\[[^\]\n]{1,60}\]\s*/, '').trim();
+}
+
+function firstSentence(text: string | null): string | null {
+  if (!text) return null;
+  for (const line of text.split('\n')) {
+    const l = stripLabel(line);
+    if (!l) continue;
+    const s = sentencesOf(l)[0];
+    if (s) return s;
+  }
+  return null;
+}
+
+function goalHas(prompt: string, word: string): boolean {
+  const goal = sec(prompt, 'GOAL');
+  return !!goal && goal.toLowerCase().includes(word);
+}
+
+// ---------- tasks ----------
+
+function mockRead(prompt: string): ModelReadOutput {
+  const targets = parseTargets(readSection(prompt, 'TARGET') ?? '');
+  const sentences: string[] = [];
+  for (const t of targets) for (const s of sentencesOf(t.text)) if (!hasInjection(s)) sentences.push(s);
+
+  if (goalHas(prompt, 'vent')) {
+    const total = sentences.reduce((n, s) => n + words(s).length, 0);
+    if (total >= 8 && sentences.length > 0) {
+      return { say: true, notes: [{ quote: sentences[0], kind: 'remark', text: MOCK_VENT_TEXT }] };
+    }
+  }
+
+  const notes: { quote: string; kind: 'question'; text: string }[] = [];
+  for (const s of sentences) {
+    if (notes.length >= 3) break;
+    const fact = MOCK_FACTS.find((f) => f.pattern.test(s));
+    if (fact) notes.push({ quote: s, kind: 'question', text: fact.question });
+  }
+  return notes.length ? { say: true, notes } : { say: false };
+}
+
+export function mockAskText(quote: string, message?: string | null): string {
+  const base = `What would change if "${words(quote).slice(0, 6).join(' ')}…" were false?`;
+  return message ? `About "${message}": ${base}` : base;
+}
+
+function mockAsk(prompt: string, visualize: boolean): ModelThreadOutput {
+  const quote = sec(prompt, 'QUOTE') ?? '';
+  const message = sec(prompt, 'MESSAGE');
+  const out: ModelThreadOutput = { quote, kind: 'question', text: mockAskText(quote, message || null) };
+  if (visualize) { out.draw = true; out.drawBrief = quote; }
+  return out;
+}
+
+/** Second-person rephrasing of a request, with no sentence breaks so the answer stays ≤ 2 sentences. */
+export function rephraseRequest(request: string): string {
+  const swaps: Record<string, string> = { i: 'you', me: 'you', my: 'your', mine: 'yours', myself: 'yourself', "i'm": "you're", am: 'are', we: 'you', our: 'your', us: 'you' };
+  let r = request.replace(/[.!?…。！？]+/g, ',').replace(/\s+/g, ' ').trim().replace(/[,;:\s]+$/, '');
+  r = r.replace(/[A-Za-z']+/g, (w) => {
+    const s = swaps[w.toLowerCase()];
+    return s ?? w;
+  });
+  if (!r) return 'start with the part that puzzles you most';
+  return r.charAt(0).toLowerCase() + r.slice(1);
+}
+
+export function mockAnswerText(request: string): string {
+  return `Here is one way in: ${rephraseRequest(request)}. What do you already know about it?`;
+}
+
+function mockAnswer(prompt: string): ModelThreadOutput {
+  const quote = sec(prompt, 'QUOTE') ?? '';
+  let request = sec(prompt, 'MESSAGE');
+  if (!request) {
+    const m = invocationRegex().exec(quote);
+    request = m ? m[1].trim() : quote;
+  }
+  return { quote, kind: 'answer', text: mockAnswerText(request) };
+}
+
+function mockReply(prompt: string): ModelReplyOutput {
+  const message = sec(prompt, 'MESSAGE') ?? '';
+  const quote = sec(prompt, 'QUOTE') ?? '';
+  const quiz = goalHas(prompt, 'quiz');
+  const quizQ = `Can you say in one line why "${words(quote || message).slice(0, 6).join(' ')}…" holds?`;
+
+  if (MOCK_RESOLVED_RE.test(message)) {
+    return { text: quiz ? `${MOCK_RESOLVED_TEXT} Ready for a harder one?` : MOCK_RESOLVED_TEXT, resolved: true };
+  }
+  if (MOCK_DRAW_RE.test(message)) {
+    const out: ModelReplyOutput = { text: quiz ? `${MOCK_DRAW_REPLY_TEXT} What do you expect it to show?` : MOCK_DRAW_REPLY_TEXT, draw: true, drawBrief: quote || message };
+    if (MOCK_REDRAW_RE.test(message)) out.redraw = true;
+    return out;
+  }
+  if (quiz) return { text: quizQ };
+  return { text: `Good point. ${MOCK_REPLY_FOLLOWUP}` };
+}
+
+function mockDraw(): ModelDrawOutput {
+  return { caption: MOCK_DRAW_CAPTION, svg: DIAGRAM_EXAMPLE_SVG };
+}
+
+/** Find "[1] title — url" in a block of text (WEB_RESULTS or replayed tool output). */
+function firstSource(text: string): { title: string; url: string | null } | null {
+  // Prefer a "[1] … url" line; a bare "[1]" may just be a citation inside an earlier answer.
+  const m = /\[1\][ \t]*([^\n[]*https?:\/\/[^\n]*)/.exec(text) ?? /\[1\][ \t]*([^\n]*)/.exec(text);
+  if (!m) return null;
+  const line = m[1].trim();
+  const parts = line.split(/\s+[—–-]\s+/);
+  const urlMatch = /https?:\/\/\S+/.exec(line);
+  const title = (parts[0] && !/^https?:\/\//.test(parts[0]) ? parts[0] : 'the first result').trim();
+  return { title, url: urlMatch ? urlMatch[0].replace(/[)\].,;]+$/, '') : null };
+}
+
+function findErrorSentence(text: string): string | null {
+  for (const line of text.split('\n')) {
+    const l = stripLabel(line);
+    if (!l) continue;
+    for (const s of sentencesOf(l)) {
+      if (hasInjection(s)) continue;
+      if (MOCK_FACTS.some((f) => f.pattern.test(s))) return s;
+    }
+  }
+  return null;
+}
+
+function mockChat(prompt: string): string {
+  const message = sec(prompt, 'MESSAGE') ?? '';
+  const web = sec(prompt, 'WEB_RESULTS');
+  const history = sec(prompt, 'CHAT_HISTORY');
+  const remember = MOCK_REMEMBER_RE.exec(message);
+  let body: string;
+
+  if (MOCK_GHOSTWRITE_RE.test(message)) {
+    body = [
+      "I won't write it for you. It should be in your words, and I can help you get there.",
+      'Here are three questions to start from:',
+      '',
+      '1. What is the one thing you most want a reader to take away?',
+      '2. Which example from your own notes shows it best?',
+      '3. What would a sceptical reader push back on first?',
+    ].join('\n');
+  } else if (MOCK_FIND_ERROR_RE.test(message)) {
+    const text = [sec(prompt, 'NOTE') ?? '', sec(prompt, 'NOTE_EXCERPTS') ?? ''].join('\n');
+    const hit = findErrorSentence(text);
+    if (hit) {
+      const fact = MOCK_FACTS.find((f) => f.pattern.test(hit));
+      body = `This sentence looks wrong: "${hit}"\n\n${fact ? fact.question : 'Is it accurate?'}`;
+    } else {
+      body = MOCK_NO_ERROR_TEXT;
+    }
+  } else if (web) {
+    const src = firstSource(web);
+    body = `Here is what I found: ${src?.title ?? 'the first result'} looks like a good place to start [1].`;
+  } else if (history && /web_search/i.test(history) && MOCK_SOURCE_RE.test(message)) {
+    const src = firstSource(history);
+    body = `My source was [1]${src ? ` ${src.title}${src.url ? ` (${src.url})` : ''}` : ''}, from the web search earlier in this chat.`;
+  } else if (remember) {
+    body = "Got it. I'll keep that in mind.";
+  } else {
+    const near = firstSentence(sec(prompt, 'NEAR_CURSOR')) ?? firstSentence(sec(prompt, 'NOTE_EXCERPTS'));
+    body = near
+      ? `You asked: "${message}". The closest part of your note: "${near}".`
+      : `You asked: "${message}". I don't have any of your note to go on yet.`;
+  }
+
+  if (remember) {
+    const fact = remember[1].trim().replace(/[.!?\s]+$/, '');
+    if (fact) body += `\n\n[[remember: ${fact}]]`;
+  }
+  return body;
+}
+
+/** The mock's full answer for a prompt (exported for tests). */
+export function mockAnswerFor(req: Pick<CompletionRequest, 'messages' | 'json'>): string {
+  const prompt = promptOf(req.messages);
+  const task = (sec(prompt, 'TASK') ?? '').split(/\s+/)[0]?.toLowerCase() ?? '';
+  switch (task) {
+    case 'read': return JSON.stringify(mockRead(prompt));
+    case 'ask': return JSON.stringify(mockAsk(prompt, false));
+    case 'visualize': return JSON.stringify(mockAsk(prompt, true));
+    case 'answer': return JSON.stringify(mockAnswer(prompt));
+    case 'reply': return JSON.stringify(mockReply(prompt));
+    case 'draw': return JSON.stringify(mockDraw());
+    case 'chat': return mockChat(prompt);
+    default: return req.json ? JSON.stringify({ say: false }) : '';
+  }
+}
+
+function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new ProviderError('The AI request was cancelled.', 499));
+  if (ms <= 0) return new Promise((r) => setImmediate(r));
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(t); reject(new ProviderError('The AI request was cancelled.', 499)); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export class MockProvider implements AiProvider {
+  readonly name = 'mock' as const;
+  readonly model = 'mock';
+  readonly vision = true;
+  readonly speak?: AiProvider['speak'];
+  private readonly delayMs: number;
+  private readonly chunkSize: number;
+
+  constructor(opts: MockOptions = {}) {
+    this.delayMs = opts.delayMs ?? 0;
+    this.chunkSize = Math.max(1, opts.chunkSize ?? 12);
+    if (opts.tts) {
+      this.speak = async (_text, _voice, _speed, signal) => {
+        await wait(this.delayMs, signal);
+        return { audio: silentMp3(), mime: 'audio/mpeg' };
+      };
+    }
+  }
+
+  private result(req: CompletionRequest, text: string): CompletionResult {
+    return {
+      text,
+      model: this.model,
+      usage: { inputTokens: estimateTokens(promptOf(req.messages)), outputTokens: estimateTokens(text) },
+    };
+  }
+
+  async complete(req: CompletionRequest): Promise<CompletionResult> {
+    await wait(this.delayMs, req.signal);
+    return this.result(req, mockAnswerFor(req));
+  }
+
+  async *stream(req: CompletionRequest): AsyncIterable<StreamChunk> {
+    await wait(this.delayMs, req.signal);
+    const text = mockAnswerFor(req);
+    // Split on code points so a chunk never ends in half a surrogate pair.
+    const chars = Array.from(text);
+    for (let i = 0; i < chars.length; i += this.chunkSize) {
+      if (req.signal?.aborted) throw new ProviderError('The AI request was cancelled.', 499);
+      yield { type: 'delta', text: chars.slice(i, i + this.chunkSize).join('') };
+      await wait(0);
+    }
+    yield { type: 'done', result: this.result(req, text) };
+  }
+}

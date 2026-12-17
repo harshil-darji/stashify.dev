@@ -1,0 +1,184 @@
+/* OWNER: S13 diagrams. Tokens only (web/src/styles/tokens.css). */
+
+.dgm {
+  margin: 10px 0 2px;
+  padding: 0;
+  color: var(--ink);
+}
+
+.dgm-svg {
+  line-height: 0;
+  overflow: hidden;
+}
+
+.dgm-svg svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+  /* Defaults for model drawings that leave them out; their own attributes win. */
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  font-family: var(--font-sans);
+}
+
+.dgm-svg svg text {
+  font-kerning: normal;
+}
+
+/* Step playback. States are set by DiagramView on every [data-step] group. */
+.dgm-svg [data-dg] {
+  transition: opacity 200ms var(--ease);
+}
+.dgm-svg [data-dg='hidden'] {
+  opacity: 0;
+  visibility: hidden;
+}
+.dgm-svg [data-dg='past'] {
+  opacity: 0.35;
+}
+.dgm-svg [data-dg='current'] {
+  opacity: 1;
+  animation: dgm-ink 220ms var(--ease);
+}
+.dgm-svg [data-dg='on'] {
+  opacity: 1;
+}
+
+@keyframes dgm-ink {
+  from {
+    opacity: 0;
+    filter: blur(1px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+.dgm-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-height: 28px;
+}
+
+.dgm-caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ai-ink);
+}
+
+.dgm-count {
+  font-family: var(--font-user);
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.dgm-controls {
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0.5;
+  transition: opacity 160ms var(--ease);
+}
+.dgm:hover .dgm-controls,
+.dgm-controls:focus-within,
+.dgm-overlay .dgm-controls {
+  opacity: 1;
+}
+
+.dgm-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  color: var(--graphite);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease), color 160ms var(--ease);
+}
+.dgm-btn:hover:not(:disabled) {
+  background: var(--paper-sunk);
+  color: var(--ink);
+}
+.dgm-btn:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 1px;
+}
+.dgm-btn:disabled {
+  color: var(--faint);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dgm-broken .dgm-caption {
+  color: var(--faint);
+}
+
+/* Larger view: the page fades back, the drawing sits on raised paper. */
+.dgm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 4vh 3vw;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  animation: dgm-fade 180ms var(--ease);
+}
+
+.dgm-overlay-panel {
+  position: relative;
+  width: min(1000px, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+  margin: 0;
+  padding: 28px 32px 18px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.dgm-overlay .dgm-svg svg {
+  max-height: 74vh;
+}
+
+.dgm-overlay .dgm-caption {
+  font-size: 16px;
+}
+
+.dgm-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+@keyframes dgm-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dgm-svg [data-dg],
+  .dgm-svg [data-dg='current'],
+  .dgm-overlay,
+  .dgm-controls,
+  .dgm-btn {
+    transition: none;
+    animation: none;
+  }
+}

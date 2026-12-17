@@ -1,5 +1,8 @@
 // OWNER: S01 server-core. Frozen shape (add fields only). Read env once; tests build their own.
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export interface Config {
   env: 'development' | 'production' | 'test';
@@ -29,56 +32,161 @@ export interface Config {
   search: { provider: 'none' | 'searxng' | 'brave' | 'mock'; searxngUrl: string; braveKey: string };
   tts: { model: string | null; voices: string[] };
   maxUploadBytes: number;
+  /** Interface the HTTP server binds to (HOST). Default 127.0.0.1 in development, 0.0.0.0 in production. */
+  host: string;
+  /** Express "trust proxy" setting (TRUST_PROXY). Default 'loopback'. Set it when behind a reverse proxy so client IPs (rate limits) are right. */
+  trustProxy: boolean | number | string;
+  /** Directory of the built client served in production (WEB_DIST). Default <repo>/web/dist. */
+  webDist: string;
+}
+
+/** Thrown for invalid configuration; the message is safe to print. */
+export class ConfigError extends Error {}
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Treat unset and empty (`KEY=` in a .env file) the same. */
+function str(env: NodeJS.ProcessEnv, key: string): string | undefined {
+  const v = env[key];
+  if (v === undefined) return undefined;
+  const t = v.trim();
+  return t === '' ? undefined : t;
+}
+
+function int(env: NodeJS.ProcessEnv, key: string, fallback: number, min = 0): number {
+  const v = str(env, key);
+  if (v === undefined) return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < min) {
+    throw new ConfigError(`${key} must be a whole number${min > 0 ? ` of at least ${min}` : ''} (got "${v}").`);
+  }
+  return n;
+}
+
+function flag(env: NodeJS.ProcessEnv, key: string, fallback: boolean): boolean {
+  const v = str(env, key);
+  if (v === undefined) return fallback;
+  return !/^(0|false|no|off)$/i.test(v);
+}
+
+function oneOf<T extends string>(env: NodeJS.ProcessEnv, key: string, allowed: readonly T[], fallback: T): T {
+  const v = str(env, key)?.toLowerCase();
+  if (v === undefined) return fallback;
+  if (!(allowed as readonly string[]).includes(v)) {
+    throw new ConfigError(`${key} must be one of ${allowed.join(', ')} (got "${v}").`);
+  }
+  return v as T;
+}
+
+function parseTrustProxy(v: string | undefined): Config['trustProxy'] {
+  if (v === undefined) return 'loopback';
+  if (/^(true|yes|on)$/i.test(v)) return true;
+  if (/^(false|no|off)$/i.test(v)) return false;
+  if (/^\d+$/.test(v)) return Number(v); // number of hops to trust
+  return v; // subnet list / named ranges, as Express accepts
+}
+
+/**
+ * Production needs a stable secret. If SESSION_SECRET is not set, one is generated once and
+ * kept in DATA_DIR/.session-secret (mode 0600) so restarts keep working without setup.
+ */
+function persistentSecret(dataDir: string): string {
+  const file = join(dataDir, '.session-secret');
+  if (existsSync(file)) {
+    const s = readFileSync(file, 'utf8').trim();
+    if (s.length >= 32) return s;
+  }
+  mkdirSync(dataDir, { recursive: true });
+  const s = randomBytes(32).toString('base64url');
+  writeFileSync(file, s + '\n', { mode: 0o600 });
+  return s;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Partial<Config> = {}): Config {
   const mode = (env.NODE_ENV === 'production' ? 'production' : env.NODE_ENV === 'test' ? 'test' : 'development') as Config['env'];
   const prod = mode === 'production';
-  const dataDir = resolve(env.DATA_DIR ?? './data');
-  const providerEnv = (env.AI_PROVIDER ?? (env.OPENAI_API_KEY || env.OPENAI_BASE_URL ? 'openai' : 'none')) as Config['ai']['provider'];
+  const dataDir = resolve(str(env, 'DATA_DIR') ?? './data');
+  const port = int(env, 'PORT', 8787);
+  if (port > 65535) throw new ConfigError(`PORT must be at most 65535 (got ${port}).`);
+
+  const apiKey = str(env, 'OPENAI_API_KEY') ?? '';
+  const baseUrlEnv = str(env, 'OPENAI_BASE_URL');
+  const provider = oneOf(env, 'AI_PROVIDER', ['openai', 'mock', 'none'] as const, apiKey || baseUrlEnv ? 'openai' : 'none');
+
+  const publicUrl = (str(env, 'PUBLIC_URL') ?? (prod ? `http://localhost:${port}` : 'http://localhost:5173')).replace(/\/+$/, '');
+  if (!/^https?:\/\/[^/\s]+/i.test(publicUrl)) throw new ConfigError(`PUBLIC_URL must start with http:// or https:// (got "${publicUrl}").`);
+
+  const googleId = str(env, 'GOOGLE_CLIENT_ID');
+  const googleSecret = str(env, 'GOOGLE_CLIENT_SECRET');
+  const monthlyLimit = str(env, 'AI_MONTHLY_LIMIT') === undefined ? null : int(env, 'AI_MONTHLY_LIMIT', 0);
+
   const cfg: Config = {
     env: mode,
-    port: Number(env.PORT ?? 8787),
+    port,
     dataDir,
-    dbPath: env.DB_PATH ?? join(dataDir, 'app.sqlite'),
-    publicUrl: (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
-    sessionSecret: env.SESSION_SECRET ?? (prod ? '' : 'dev-secret-not-for-production'),
-    sessionDays: Number(env.SESSION_DAYS ?? 30),
-    google: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    dbPath: str(env, 'DB_PATH') ?? join(dataDir, 'app.sqlite'),
+    publicUrl,
+    sessionSecret: str(env, 'SESSION_SECRET') ?? (prod ? '' : 'dev-secret-not-for-production'),
+    sessionDays: int(env, 'SESSION_DAYS', 30, 1),
+    google: googleId && googleSecret
       ? {
-          clientId: env.GOOGLE_CLIENT_ID,
-          clientSecret: env.GOOGLE_CLIENT_SECRET,
+          clientId: googleId,
+          clientSecret: googleSecret,
           // Overridable so tests can point at a fake Google.
-          authUrl: env.GOOGLE_AUTH_URL ?? 'https://accounts.google.com/o/oauth2/v2/auth',
-          tokenUrl: env.GOOGLE_TOKEN_URL ?? 'https://oauth2.googleapis.com/token',
+          authUrl: str(env, 'GOOGLE_AUTH_URL') ?? 'https://accounts.google.com/o/oauth2/v2/auth',
+          tokenUrl: str(env, 'GOOGLE_TOKEN_URL') ?? 'https://oauth2.googleapis.com/token',
         }
       : null,
-    devLogin: !prod || env.ENABLE_DEV_LOGIN === '1',
-    magicLink: !prod || env.MAGIC_LINK_ENABLED === '1',
+    devLogin: !prod || flag(env, 'ENABLE_DEV_LOGIN', false),
+    magicLink: !prod || flag(env, 'MAGIC_LINK_ENABLED', false),
     exposeMagicLink: !prod,
     ai: {
-      provider: ['openai', 'mock', 'none'].includes(providerEnv) ? providerEnv : 'none',
-      baseUrl: (env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1').replace(/\/$/, ''),
-      apiKey: env.OPENAI_API_KEY ?? '',
-      model: env.OPENAI_MODEL ?? 'gpt-4o-mini',
-      vision: env.OPENAI_VISION !== '0',
-      disabled: env.AI_DISABLED === '1',
-      monthlyLimit: env.AI_MONTHLY_LIMIT ? Number(env.AI_MONTHLY_LIMIT) : null,
-      timeoutMs: Number(env.AI_TIMEOUT_MS ?? 60000),
-      mockDelayMs: Number(env.AI_MOCK_DELAY_MS ?? 0),
+      provider,
+      baseUrl: (baseUrlEnv ?? 'https://api.openai.com/v1').replace(/\/+$/, ''),
+      apiKey,
+      model: str(env, 'OPENAI_MODEL') ?? 'gpt-4o-mini',
+      vision: flag(env, 'OPENAI_VISION', true),
+      disabled: flag(env, 'AI_DISABLED', false),
+      monthlyLimit,
+      timeoutMs: int(env, 'AI_TIMEOUT_MS', 60000, 1),
+      mockDelayMs: int(env, 'AI_MOCK_DELAY_MS', 0),
     },
     search: {
-      provider: (env.SEARCH_PROVIDER as Config['search']['provider']) || 'none',
-      searxngUrl: env.SEARXNG_URL ?? '',
-      braveKey: env.BRAVE_API_KEY ?? '',
+      provider: oneOf(env, 'SEARCH_PROVIDER', ['none', 'searxng', 'brave', 'mock'] as const, 'none'),
+      searxngUrl: (str(env, 'SEARXNG_URL') ?? '').replace(/\/+$/, ''),
+      braveKey: str(env, 'BRAVE_API_KEY') ?? '',
     },
     tts: {
-      model: env.TTS_MODEL || null,
-      voices: (env.TTS_VOICES ?? 'alloy,verse,sage,ember').split(',').map((s) => s.trim()).filter(Boolean),
+      model: str(env, 'TTS_MODEL') ?? null,
+      voices: (str(env, 'TTS_VOICES') ?? 'alloy,verse,sage,ember').split(',').map((s) => s.trim()).filter(Boolean),
     },
-    maxUploadBytes: Number(env.MAX_UPLOAD_BYTES ?? 8 * 1024 * 1024),
+    maxUploadBytes: int(env, 'MAX_UPLOAD_BYTES', 8 * 1024 * 1024, 1),
+    host: str(env, 'HOST') ?? (prod ? '0.0.0.0' : '127.0.0.1'),
+    trustProxy: parseTrustProxy(str(env, 'TRUST_PROXY')),
+    webDist: resolve(str(env, 'WEB_DIST') ?? join(repoRoot, 'web', 'dist')),
     ...overrides,
   };
-  if (prod && !cfg.sessionSecret) throw new Error('SESSION_SECRET is required in production');
+  if (prod && !cfg.sessionSecret) cfg.sessionSecret = persistentSecret(cfg.dataDir);
   return cfg;
+}
+
+/** Human-readable warnings about a config that runs but is probably not what the operator wants. */
+export function configWarnings(c: Config): string[] {
+  const out: string[] = [];
+  if (c.env === 'production') {
+    if (!c.google && !c.magicLink && !c.devLogin) {
+      out.push('No sign-in method is enabled. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or MAGIC_LINK_ENABLED=1 (links are printed to this log).');
+    }
+    if (c.devLogin) out.push('ENABLE_DEV_LOGIN=1 lets anyone sign in as any email. Never use it on a public server.');
+    if (!c.publicUrl.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(c.publicUrl)) {
+      out.push(`PUBLIC_URL is ${c.publicUrl}. Use https:// on a public server so session cookies are marked Secure.`);
+    }
+  }
+  if (c.ai.provider === 'openai' && !c.ai.apiKey && /api\.openai\.com/.test(c.ai.baseUrl)) {
+    out.push('AI_PROVIDER=openai but OPENAI_API_KEY is empty. Margin notes stay off until a key is set (users can also add their own in Settings).');
+  }
+  if (c.ai.provider === 'none') out.push('No AI provider is configured. Writing works; margin notes are off. See README "AI providers".');
+  if (c.search.provider === 'searxng' && !c.search.searxngUrl) out.push('SEARCH_PROVIDER=searxng needs SEARXNG_URL.');
+  if (c.search.provider === 'brave' && !c.search.braveKey) out.push('SEARCH_PROVIDER=brave needs BRAVE_API_KEY.');
+  return out;
 }

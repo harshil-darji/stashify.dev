@@ -4,8 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#191816" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.2' cy='10' r='3.6' fill='%23a9802f'/%3E%3Cpath d='M8.9 7.4C10.4 5.6 11.9 4.1 13.8 2.6' fill='none' stroke='%23a9802f' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E" />
     <title>Notebook</title>
     <!-- OWNER: S19 app-shell. The title is set at runtime from shared/brand.ts. -->
+    <style>
+      /* First paint before the CSS bundle arrives: paper, not white. */
+      html { background: #f4f1ea; }
+      @media (prefers-color-scheme: dark) { html { background: #191816; } }
+    </style>
   </head>
   <body>
     <div id="root"></div>
