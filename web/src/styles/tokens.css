@@ -1,0 +1,61 @@
+/* OWNER: S19 app-shell. Design tokens (see PLAN.md "Visual language"). Every slice styles with
+   these variables only; no raw hex outside this file. Diagram SVGs use the same names. */
+:root {
+  --paper: #f4f1ea;
+  --paper-raised: #fbf9f4;
+  --paper-sunk: #ebe7dd;
+  --ink: #23211d;
+  --graphite: #55514a;
+  --faint: #928c80;
+  --rule: #e0dbcf;
+  --wash: rgba(176, 132, 52, 0.14);
+  --anchor: #a9802f;
+  --ai-ink: var(--ink-graphite);
+  --danger: #a1453a;
+  --ok: #4d6b48;
+
+  --ink-graphite: #3c3a36;
+  --ink-indigo: #34407a;
+  --ink-moss: #46613a;
+  --ink-rust: #94482c;
+  --ink-plum: #6b3a62;
+  --ink-teal: #2b6466;
+  --ink-ochre: #8a6420;
+
+  --font-user: 'Figtree Variable', 'Figtree', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-voice: 'Literata Variable', 'Literata', ui-serif, Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Aliases used inside model-drawn SVG (keep both names stable). */
+  --font-sans: var(--font-user);
+
+  --text-size: 17px;
+  --line: 1.75;
+  --column: 680px;
+  --margin-col: 260px;
+  --radius: 10px;
+  --pill: 999px;
+  --shadow: 0 1px 2px rgba(35, 33, 29, 0.06), 0 8px 24px rgba(35, 33, 29, 0.06);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:root[data-theme='dark'] {
+  --paper: #191816;
+  --paper-raised: #211f1c;
+  --paper-sunk: #131210;
+  --ink: #ebe6dc;
+  --graphite: #b3ada2;
+  --faint: #7d776c;
+  --rule: #34312c;
+  --wash: rgba(214, 170, 90, 0.16);
+  --anchor: #cfa45a;
+  --danger: #d27c6f;
+  --ok: #94b68c;
+  --ink-graphite: #d9d3c8;
+  --ink-indigo: #a9b4ec;
+  --ink-moss: #a9c79a;
+  --ink-rust: #e09a7c;
+  --ink-plum: #d3a3c9;
+  --ink-teal: #8cc7c6;
+  --ink-ochre: #ddb469;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
+}

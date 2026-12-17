@@ -1,0 +1,16 @@
+/* OWNER: S19 app-shell. Reset + base typography. Feature styles live next to features. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-user);
+  font-size: var(--text-size);
+  line-height: var(--line);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.ai-voice { font-family: var(--font-voice); color: var(--ai-ink); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--anchor); outline-offset: 2px; }

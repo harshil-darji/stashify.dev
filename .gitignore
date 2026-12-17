@@ -1,0 +1,9 @@
+node_modules/
+web/dist/
+data/
+*.db
+*.db-*
+.env
+test-results/
+playwright-report/
+screenshots-private/
