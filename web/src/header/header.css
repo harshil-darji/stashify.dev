@@ -382,9 +382,10 @@
   background: none;
   cursor: text;
 }
+/* .margin-host is the writing column itself (Margin adds it), not one of the AI's marks. */
 :root[data-words-only] [data-testid='thread'],
-:root[data-words-only] [class^='margin-'],
-:root[data-words-only] [class*=' margin-'],
+:root[data-words-only] [class^='margin-']:not(.margin-host),
+:root[data-words-only] [class*=' margin-']:not(.margin-host),
 :root[data-words-only] [class^='anchor-'],
 :root[data-words-only] [class*=' anchor-'] {
   visibility: hidden !important;
