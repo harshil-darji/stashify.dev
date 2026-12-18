@@ -22,7 +22,8 @@ Signing in and connecting apps:
 | ![The side chat asking before an app call that makes changes](screenshots/chat-approval.png) | ![Sign-in with every method on (development)](screenshots/signin.png) |
 | ![Settings: AI engine, using the owner's own command-line tool](screenshots/settings-ai-engine.png) | ![Settings › AI, the first section, with the engine list and your own key](screenshots/settings-ai-section.png) |
 | ![Co-writer mode: the side chat drafts an intro on request](screenshots/cowriter.png) | ![The margin menu: Resolve all, Dismiss all, Clear and go quiet](screenshots/margin-menu.png) |
-| ![The margin bar: lost and resolved notes in view at the top of the margin, far down a long note](screenshots/margin-bar.png) | |
+| ![The margin bar: lost and resolved notes in view at the top of the margin, far down a long note](screenshots/margin-bar.png) | ![Desktop: wider margin notes and a wider side chat, dragged from their edges](screenshots/layout-desktop.png) |
+| ![Tablet: the note with its margin question beside it](screenshots/layout-tablet.png) | ![Phone: the margin question opens right under its sentence](screenshots/layout-phone.png) |
 
 ## Everything it does
 
@@ -67,6 +68,7 @@ Signing in and connecting apps:
 
 ### Your notebook
 
+- **Resizable panes.** Drag the edge of the sidebar, the side chat or the margin notes to make them wider or narrower; double-click or press `Home` on the edge to reset. Widths are remembered on each device. On phones and touch tablets the panes are drawers and the margin questions open under their sentence.
 - **Library and folders**, a sidebar hidden by default, and **quick find** (`Mod-K`) to open, create (`Folder / Name` files a note), or delete notes.
 - **About you.** A short, visible, editable list of facts the AI may use. Nothing is added behind your back.
 - **Settings** with search: theme (light/dark/system), text size, page width, AI ink colour and lettering, reading pace, margin placement, default mode, voice, your own API key, usage, and help.
