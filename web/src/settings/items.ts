@@ -38,6 +38,22 @@ export const SECTION_ITEMS: Record<string, SettingItem[]> = {
     { id: 'signOut', label: 'Sign out', keywords: ['log out', 'logout', 'sign out', 'leave'] },
     { id: 'deleteAccount', label: 'Delete account', keywords: ['remove', 'erase', 'close account', 'delete', 'data'] },
   ],
+  apps: [
+    { id: 'appsCatalog', label: 'Apps you can connect', keywords: ['connect', 'connectors', 'apps', 'mcp', 'integrations', 'linear', 'github', 'slack', 'gmail', 'calendar'] },
+    { id: 'appsAccess', label: `What ${AI_CALL_NAME} may do in each app`, keywords: ['access', 'read', 'write', 'off', 'permissions', 'tools', 'approve'] },
+    { id: 'appsCustom', label: 'Custom app servers', keywords: ['custom', 'server', 'url', 'mcp', 'add'] },
+  ],
+  devices: [
+    { id: 'password', label: 'Password', keywords: ['password', 'change password', 'set password', 'sign in'] },
+    { id: 'pairingCode', label: 'Sign in on another device', keywords: ['pair', 'pairing', 'code', 'phone', 'device', 'link'] },
+    { id: 'devices', label: 'Signed-in devices', keywords: ['devices', 'sessions', 'browsers', 'sign out', 'revoke', 'rename'] },
+  ],
+  access: [
+    { id: 'signups', label: 'Who can sign up', keywords: ['sign-ups', 'signups', 'open', 'invite only', 'register'] },
+    { id: 'invites', label: 'Invites', keywords: ['invite', 'link', 'people', 'add'] },
+    { id: 'members', label: 'Members', keywords: ['members', 'people', 'accounts', 'users', 'owner'] },
+    { id: 'googleClient', label: 'Google sign-in', keywords: ['google', 'oauth', 'client id', 'client secret', 'redirect'] },
+  ],
   usage: [
     { id: 'usageCount', label: 'Responses this month', keywords: ['usage', 'limit', 'quota', 'count', 'plan', 'remaining'] },
   ],

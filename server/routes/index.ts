@@ -19,12 +19,16 @@ import { personasRouter } from './personas';
 import { assetsRouter } from './assets';
 import { speakRouter } from './speak';
 import { welcomeRouter } from './welcome';
+import { devicesRouter } from './devices';
+import { adminRouter } from './admin';
+import { connectorsPublicRouter, connectorsRouter } from './connectors';
 
 export function mountRoutes(app: Express, ctx: Ctx): void {
   // public
   app.use(healthRouter(ctx));
   app.use(authRouter(ctx));
   app.use(publicShareRouter(ctx)); // /api/public/shares/:token, also asset reads with ?share=
+  app.use(connectorsPublicRouter(ctx)); // /api/connectors/oauth/callback
   // signed-in
   const auth = requireUser(ctx);
   app.use('/api', auth);
@@ -42,4 +46,7 @@ export function mountRoutes(app: Express, ctx: Ctx): void {
   app.use(assetsRouter(ctx));
   app.use(speakRouter(ctx));
   app.use(welcomeRouter(ctx));
+  app.use(devicesRouter(ctx));
+  app.use(adminRouter(ctx));
+  app.use(connectorsRouter(ctx));
 }

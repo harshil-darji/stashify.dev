@@ -9,6 +9,9 @@ import { AboutYouSection } from './AboutYouSection';
 import { ProfileSection } from './ProfileSection';
 import { UsageSection } from './UsageSection';
 import { HelpSection } from './HelpSection';
+import { AppsSection } from './AppsSection';
+import { DevicesSection } from './DevicesSection';
+import { AccessSection } from './AccessSection';
 
 export interface SettingsSection {
   id: string;
@@ -26,7 +29,10 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'voice', label: 'Voice', keywords: ['speech', 'read aloud', 'audio'], Component: VoiceSection, items: SECTION_ITEMS.voice },
   { id: 'about-you', label: 'About you', keywords: ['memory', 'remember', 'personal'], Component: AboutYouSection, items: SECTION_ITEMS['about-you'] },
   { id: 'reviewers', label: 'Reviewers', keywords: ['persona', 'reviewer', 'voice', 'tone'], Component: PersonasSection },
+  { id: 'apps', label: 'Connect apps', keywords: ['connectors', 'apps', 'mcp', 'integrations', 'notion', 'linear', 'github'], Component: AppsSection, items: SECTION_ITEMS.apps },
   { id: 'profile', label: 'Profile', keywords: ['account', 'name', 'key', 'sign out'], Component: ProfileSection, items: SECTION_ITEMS.profile },
+  { id: 'devices', label: 'Sign-in & devices', keywords: ['password', 'devices', 'sessions', 'pair', 'code', 'sign out'], Component: DevicesSection, items: SECTION_ITEMS.devices },
+  { id: 'access', label: 'People & access', keywords: ['invite', 'sign-ups', 'members', 'google', 'owner'], Component: AccessSection, items: SECTION_ITEMS.access },
   { id: 'usage', label: 'Usage', keywords: ['limit', 'quota'], Component: UsageSection, items: SECTION_ITEMS.usage },
   { id: 'help', label: 'Help', keywords: ['shortcuts', 'keyboard', 'guide'], Component: HelpSection, items: SECTION_ITEMS.help },
 ];

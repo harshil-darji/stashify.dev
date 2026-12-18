@@ -1,0 +1,4 @@
+// OWNER: Slice E (stub from Slice 0). Replaced by the owning slice.
+export function AppsSection() {
+  return null;
+}
