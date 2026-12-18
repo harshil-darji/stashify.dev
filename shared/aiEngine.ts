@@ -58,6 +58,8 @@ export interface AiEngineState {
   engine: AiEngine;
   /** True when the owner saved their own API key (Settings › Profile). */
   hasOwnKey: boolean;
+  /** True while sign-in is set to "never": the command-line engines don't run then. */
+  cliPaused: boolean;
   engines: CliEngineInfo[];
 }
 

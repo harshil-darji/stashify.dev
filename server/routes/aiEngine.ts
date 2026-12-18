@@ -9,7 +9,7 @@ import { HttpError, badRequest, currentUser, h, type Ctx } from '../lib/http';
 import { requireOwner } from '../auth/roles';
 import { ProviderError, cliBins, cliProvider } from '../ai/provider/index';
 import { detectAll } from '../ai/provider/cli';
-import { effectiveEngine, getAiEngine, updateAiEngine, validateCliModel } from '../settings/aiEngine';
+import { effectiveEngine, getAiEngine, updateAiEngine, validateCliModel, cliEnginesPaused } from '../settings/aiEngine';
 import {
   AI_ENGINE_ROUTES, CLI_ENGINES, CLI_ENGINE_LABELS, CLI_SIGN_IN_STEPS, isCliEngine,
   type AiEngineState, type AiEngineTestResponse,
@@ -25,6 +25,7 @@ async function engineState(ctx: Ctx, userId: string): Promise<AiEngineState> {
   return {
     engine: effectiveEngine(ctx, userId),
     hasOwnKey: Boolean(row?.openai_key),
+    cliPaused: cliEnginesPaused(ctx),
     engines: CLI_ENGINES.map((id) => ({
       id,
       label: CLI_ENGINE_LABELS[id],

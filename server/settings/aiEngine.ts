@@ -11,6 +11,7 @@ import { badRequest } from '../lib/http';
 import { isOwner } from '../auth/roles';
 import { readPrefsRaw, writePrefsRaw } from './prefs';
 import { AI_ENGINES, AI_ENGINE_MODEL_MAX, CLI_ENGINES, isCliEngine, type AiEngine, type CliEngine } from '../../shared/aiEngine';
+import { signInMode } from '../auth/autoSignIn';
 
 export const AI_ENGINE_KEY = '_aiEngine';
 
@@ -36,9 +37,17 @@ export function getAiEngine(ctx: Ctx, userId: string): StoredAiEngine {
   return stored(ctx, userId);
 }
 
+/** True while sign-in is set to "never": command-line engines don't run then. */
+export function cliEnginesPaused(ctx: Ctx): boolean {
+  return signInMode(ctx) === 'never';
+}
+
 /** The CLI engine (and its model) this user's AI runs on, or null. Owner only. */
 export function cliEngineFor(ctx: Ctx, userId: string | null): { engine: CliEngine; model: string | null } | null {
   if (!userId) return null;
+  // With sign-in set to "never", anyone who can open the address acts as the owner, so the
+  // owner's own subscription stays off: it must only ever answer the owner.
+  if (cliEnginesPaused(ctx)) return null;
   const s = getAiEngine(ctx, userId);
   if (!isCliEngine(s.engine)) return null;
   return { engine: s.engine, model: s.models[s.engine] ?? null };
