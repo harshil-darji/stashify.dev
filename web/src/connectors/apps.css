@@ -1,0 +1,150 @@
+/* OWNER: Slice E (web connect apps). Tokens only (web/src/styles/tokens.css). Prefix: apps-. */
+
+.apps { display: flex; flex-direction: column; gap: 4px; }
+
+.apps-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--wash);
+  color: var(--anchor-ink);
+  font-size: 13.5px;
+}
+.apps-notice span:first-child { flex: 1; }
+.apps-notice-x {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.apps-notice-x:hover { background: var(--paper-sunk); }
+
+.apps-hint { margin: 4px 0 0; font-size: 13px; color: var(--graphite); max-width: 60ch; }
+.apps-hint a, .apps-docs { color: var(--graphite); text-underline-offset: 3px; }
+.apps-hint a:hover, .apps-docs:hover { color: var(--ink); }
+.apps-https { margin-bottom: 8px; }
+
+.apps-search { margin: 8px 0 4px; }
+.apps-search .set-input { width: min(100%, 320px); }
+
+.apps-group { margin-top: 18px; }
+.apps-group-h {
+  margin: 0 0 8px;
+  font-size: var(--ui-small);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.apps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+
+.apps-tile {
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.apps-tile.is-connected { background: var(--paper-raised); border-color: var(--rule-strong); }
+.apps-tile-row { display: flex; align-items: flex-start; gap: 12px; }
+.apps-tile-text { min-width: 0; flex: 1; }
+.apps-tile-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.apps-tile-name { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+.apps-tile-desc { margin: 2px 0 0; font-size: 13.5px; color: var(--graphite); overflow-wrap: anywhere; }
+.apps-tile-url { margin: 2px 0 0; }
+.apps-tile-url code, .apps-code { font-family: var(--font-mono); font-size: 12.5px; color: var(--graphite); overflow-wrap: anywhere; }
+.apps-docs { display: inline-block; margin-top: 4px; font-size: var(--ui-small); }
+
+/* Monogram tile: the app's initials on its ink at low opacity. No logos. */
+.apps-mono {
+  --apps-ink: var(--ink-graphite);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--apps-ink) 14%, transparent);
+  color: var(--apps-ink);
+  font: 650 14px / 1 var(--font-user);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+.apps-mono[data-ink='graphite'] { --apps-ink: var(--ink-graphite); }
+.apps-mono[data-ink='indigo'] { --apps-ink: var(--ink-indigo); }
+.apps-mono[data-ink='moss'] { --apps-ink: var(--ink-moss); }
+.apps-mono[data-ink='rust'] { --apps-ink: var(--ink-rust); }
+.apps-mono[data-ink='plum'] { --apps-ink: var(--ink-plum); }
+.apps-mono[data-ink='teal'] { --apps-ink: var(--ink-teal); }
+.apps-mono[data-ink='ochre'] { --apps-ink: var(--ink-ochre); }
+
+.apps-pill {
+  padding: 1px 8px;
+  border-radius: var(--pill);
+  background: var(--paper-sunk);
+  color: var(--graphite);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.apps-pill.is-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.apps-pill.is-warn { color: var(--anchor-ink); background: var(--wash); }
+.apps-pill.is-error { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.apps-pill.is-unreviewed { color: var(--anchor-ink); border: 1px dashed var(--anchor); background: transparent; }
+
+.apps-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.apps-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13.5px; color: var(--graphite); }
+.apps-owner-row { margin-top: 8px; }
+
+.apps-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-width: 460px; }
+.apps-field { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--graphite); }
+.apps-field .set-input { width: 100%; }
+.apps-copy-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.apps-copy-row .apps-code {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper-sunk);
+}
+.apps-custom-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+.apps-unreviewed-note { color: var(--anchor-ink); }
+
+.apps-panel { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.apps-access { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.apps-access-label { font-size: 13.5px; font-weight: 550; color: var(--ink); }
+
+.apps-tools-wrap { margin-top: 10px; font-size: 13.5px; color: var(--graphite); }
+.apps-tools-wrap summary { cursor: pointer; }
+.apps-tools { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.apps-tool { padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.apps-tool:last-child { border-bottom: 0; }
+.apps-tool.is-off { opacity: 0.6; }
+.apps-tool-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.apps-tool-name { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); }
+.apps-tool-desc { margin: 2px 0 0; font-size: 12.5px; color: var(--graphite); overflow-wrap: anywhere; }
+.apps-tag {
+  padding: 0 6px;
+  border-radius: var(--pill);
+  background: var(--paper-sunk);
+  color: var(--graphite);
+  font-size: 11.5px;
+}
+.apps-tag.is-write { color: var(--anchor-ink); background: var(--wash); }
+.apps-tag.is-destructive { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.apps-tag.is-asks { border: 1px solid var(--rule-strong); background: transparent; }
+
+.apps :focus-visible { outline: 2px solid var(--anchor); outline-offset: 2px; }
+
+@media (max-width: 720px) {
+  .apps-custom-fields { grid-template-columns: 1fr; }
+}

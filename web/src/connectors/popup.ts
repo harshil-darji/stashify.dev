@@ -18,28 +18,53 @@ const browserDeps = (): PopupDeps => ({
   assign: (url) => window.location.assign(url),
 });
 
+export interface ConnectPopup {
+  /** Send the window to the app's sign-in page (or this tab, when popups are blocked). */
+  go(url: string): 'popup' | 'same_tab';
+  /** Close the blank window when no sign-in is needed after all. */
+  cancel(): void;
+}
+
 /**
- * Open the app's sign-in page in a small window. The window starts blank on our own origin so
- * we can cut `opener` before it leaves for the vendor. If popups are blocked, go there in this tab.
+ * Open a blank window on our own origin right away, inside the click, so popup blockers let it
+ * through. `opener` is cut before it leaves for the vendor.
  */
-export function openConnectPopup(url: string, deps: PopupDeps = browserDeps()): 'popup' | 'same_tab' {
+export function startConnectPopup(deps: PopupDeps = browserDeps()): ConnectPopup {
   const w = deps.open('about:blank', CONNECT_POPUP_NAME, 'popup,width=520,height=720');
-  if (!w) {
-    deps.assign(url);
-    return 'same_tab';
+  if (w) {
+    try {
+      w.sessionStorage?.setItem(POPUP_MARK, '1');
+    } catch {
+      /* not reachable: the window name still marks it */
+    }
+    try {
+      w.opener = null;
+    } catch {
+      /* some browsers make it read-only once set */
+    }
   }
-  try {
-    w.sessionStorage?.setItem(POPUP_MARK, '1');
-  } catch {
-    /* not reachable: the window name still marks it */
-  }
-  try {
-    w.opener = null;
-  } catch {
-    /* some browsers make it read-only once set */
-  }
-  w.location.href = url;
-  return 'popup';
+  return {
+    go(url) {
+      if (!w || w.closed) {
+        deps.assign(url);
+        return 'same_tab';
+      }
+      w.location.href = url;
+      return 'popup';
+    },
+    cancel() {
+      try {
+        w?.close();
+      } catch {
+        /* already gone */
+      }
+    },
+  };
+}
+
+/** Open the app's sign-in page in a small window; if popups are blocked, go there in this tab. */
+export function openConnectPopup(url: string, deps: PopupDeps = browserDeps()): 'popup' | 'same_tab' {
+  return startConnectPopup(deps).go(url);
 }
 
 /** True inside the sign-in popup after it comes back from the app. */
@@ -50,6 +75,15 @@ export function isConnectPopup(): boolean {
     return window.sessionStorage.getItem(POPUP_MARK) === '1';
   } catch {
     return false;
+  }
+}
+
+/** Forget that this window was a sign-in popup (it is done). */
+export function clearConnectPopupMark(): void {
+  try {
+    window.sessionStorage.removeItem(POPUP_MARK);
+  } catch {
+    /* nothing to clean */
   }
 }
 
