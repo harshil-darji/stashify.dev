@@ -196,7 +196,8 @@ export function ChatPanel({ noteId, onClose }: { noteId: string; onClose(): void
   const aiOff = !!ai && !ai.enabled;
   const busy = !!state.streaming || !!state.resumingId;
   const empty = state.status !== 'loading' && state.messages.length === 0 && !busy;
-  const starters = pickStarters(noteId, seed);
+  const cowriter = !!meta?.cowriter;
+  const starters = pickStarters(noteId, seed, 3, cowriter);
 
   const send = (text: string) => {
     const t = text.trim();
@@ -274,7 +275,11 @@ export function ChatPanel({ noteId, onClose }: { noteId: string; onClose(): void
         {state.status === 'loading' && <p className="chat-quiet">Opening the conversation…</p>}
         {empty && (
           <div className="chat-starters">
-            <p className="chat-quiet">Ask about this note. I can question it, check it, or look things up. I won't write it for you.</p>
+            <p className="chat-quiet" data-testid="chat-intro">
+              {cowriter
+                ? 'Co-writer is on for this note. Ask me to draft, rewrite or expand it, or to question and check it.'
+                : "Ask about this note. I can question it, check it, or look things up. I won't write it for you."}
+            </p>
             <ul>
               {starters.map((s) => (
                 <li key={s}>

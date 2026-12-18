@@ -17,7 +17,7 @@ vi.mock('../../web/src/chat/noteContext', () => ({
 import { ChatPanel, toolLabel } from '../../web/src/chat/ChatPanel';
 import { ChatButton } from '../../web/src/chat/ChatButton';
 import { chatStore, resetChat, sendChat } from '../../web/src/chat/chatStore';
-import { pickStarters, STARTER_POOL } from '../../web/src/chat/starters';
+import { COWRITER_STARTER_POOL, pickStarters, STARTER_POOL } from '../../web/src/chat/starters';
 import { noteSession, initialNoteSession } from '../../web/src/state/noteSession';
 
 const NOTE = 'note-1234abcd';
@@ -291,6 +291,13 @@ describe('helpers', () => {
     expect(a.every((s) => STARTER_POOL.includes(s))).toBe(true);
     expect(pickStarters('note-a')).toEqual(a);
     expect(STARTER_POOL.some((s) => /write (it|this|my)/i.test(s))).toBe(false);
+  });
+
+  it('starters: a Co-writer note gets writing starters', () => {
+    const c = pickStarters('note-a', 0, 3, true);
+    expect(c).toHaveLength(3);
+    expect(c.every((s) => COWRITER_STARTER_POOL.includes(s))).toBe(true);
+    expect(c.every((s) => /draft|rewrite|expand|write|tighten/i.test(s))).toBe(true);
   });
 
   it('tool labels', () => {

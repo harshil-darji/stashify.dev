@@ -1,5 +1,6 @@
 // OWNER: S11 side-chat. Starter prompts shown in an empty chat. Three at a time, picked per
-// note so they don't feel canned. Every one asks for help thinking, never for finished prose.
+// note so they don't feel canned. Every one asks for help thinking, never for finished prose,
+// except on a Co-writer note, where the starters ask for writing.
 export const STARTER_POOL: readonly string[] = [
   'What is the weakest claim in this note?',
   'Where would a sharp reader push back first?',
@@ -21,9 +22,18 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
+/** Co-writer notes: asks for writing, since the AI may draft there. */
+export const COWRITER_STARTER_POOL: readonly string[] = [
+  'Draft an opening paragraph from my notes.',
+  'Rewrite my last paragraph so it reads more smoothly.',
+  'Expand my outline into a first draft.',
+  'Write a closing paragraph that lands my main point.',
+  'Tighten this note into something half as long.',
+];
+
 /** Three distinct starters for this note (stable for the same note and seed). */
-export function pickStarters(noteId: string, seed = 0, count = 3): string[] {
-  const pool = [...STARTER_POOL];
+export function pickStarters(noteId: string, seed = 0, count = 3, cowriter = false): string[] {
+  const pool = cowriter ? [...COWRITER_STARTER_POOL] : [...STARTER_POOL];
   const out: string[] = [];
   let h = hash(`${noteId}:${seed}`);
   while (out.length < count && pool.length) {
