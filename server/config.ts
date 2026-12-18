@@ -219,7 +219,7 @@ export function configWarnings(c: Config): string[] {
       out.push('No sign-in method other than passwords is enabled: the first visitor creates the owner account. Set OWNER_SETUP_TOKEN to require a setup code.');
     }
     if (c.connectors?.extraCatalogPath) {
-      out.push(`CONNECTORS_EXTRA_CATALOG adds unreviewed connector entries from ${c.connectors.extraCatalogPath}. It is meant for testing; leave it unset in production.`);
+      out.push(`CONNECTORS_EXTRA_CATALOG adds connector entries from ${c.connectors.extraCatalogPath}, treated as reviewed (their read tools run without asking). It is meant for testing; leave it unset in production.`);
     }
     if (c.connectors?.allowLoopback) {
       out.push('CONNECTORS_ALLOW_LOOPBACK=1 lets custom app servers point at loopback and private addresses. Never use it on a public server.');

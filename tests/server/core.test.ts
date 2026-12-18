@@ -419,6 +419,9 @@ describe('config', () => {
       expect(configWarnings(a).join('\n')).toMatch(/No sign-in method/);
       const ok = loadConfig({ ...env, MAGIC_LINK_ENABLED: '1', PUBLIC_URL: 'https://n.example.com', AI_PROVIDER: 'mock' });
       expect(configWarnings(ok)).toEqual([]);
+      // Extra catalog entries behave like reviewed ones, and the warning says so.
+      const extra = configWarnings({ ...ok, connectors: { allowLoopback: false, extraCatalogPath: '/tmp/extra.json' } }).join('\n');
+      expect(extra).toMatch(/CONNECTORS_EXTRA_CATALOG adds connector entries from \/tmp\/extra\.json, treated as reviewed/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
