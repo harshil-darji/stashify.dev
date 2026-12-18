@@ -9,6 +9,8 @@
 //   FAKE_CLI_DELAY_MS  wait this long before answering
 //   FAKE_CLI_LOG       append one JSON line per answered turn: tool, argv, cwd, prompt, secrets seen,
 //                      pids and times
+//   FAKE_CLI_SEARCH_FIXTURE  replay this transcript for a web search turn (Claude's --tools
+//                      WebSearch, Codex's web_search="live"), so one server can search and answer
 import { spawn } from "node:child_process";
 import {
 	appendFileSync,
@@ -23,6 +25,12 @@ import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
 const args = process.argv.slice(2);
+const searchTurn =
+	args.some((arg, i) => arg === "--tools" && args[i + 1] === "WebSearch") ||
+	args.includes('web_search="live"');
+if (searchTurn && process.env.FAKE_CLI_SEARCH_FIXTURE) {
+	process.env.FAKE_CLI_FIXTURE = process.env.FAKE_CLI_SEARCH_FIXTURE;
+}
 const started = Date.now();
 const STASHIFY_SECRETS = [
 	"SEALING_KEY",
