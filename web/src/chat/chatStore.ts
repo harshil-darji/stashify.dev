@@ -4,6 +4,7 @@ import { ROUTES } from '../../../shared/api';
 import { STORAGE_PREFIX } from '../../../shared/brand';
 import type { AiStreamEvent, ChatRequest } from '../../../shared/ai';
 import type { ChatMessage, Memory, Source, Thought, ToolResult } from '../../../shared/types';
+import { CONNECTOR_ROUTES, type ApprovalDecision, type ToolApproval } from '../../../shared/connectors';
 import { api, ApiError, request } from '../lib/api';
 import { postSse } from '../lib/sse';
 import { createStore } from '../lib/store';
@@ -20,6 +21,8 @@ export interface StreamingTurn {
   text: string;
   tools: ToolResult[];
   sources: Source[];
+  /** Connector calls waiting for the writer's yes or no (Slice E). */
+  approvals: ToolApproval[];
 }
 
 export interface ChatState {
@@ -35,9 +38,16 @@ export interface ChatState {
   flash: Record<string, string>;
   /** A message the server refused (limit, AI down): handed back to the input so nothing is lost. */
   draftBack: string | null;
+  /** Id of a saved AI message that is streaming again after an approval decision. */
+  resumingId: string | null;
+  /** callId of the approval being sent. */
+  deciding: string | null;
 }
 
-const initial: ChatState = { noteId: null, messages: [], status: 'idle', streaming: null, notice: null, memory: null, flash: {}, draftBack: null };
+const initial: ChatState = {
+  noteId: null, messages: [], status: 'idle', streaming: null, notice: null, memory: null, flash: {}, draftBack: null,
+  resumingId: null, deciding: null,
+};
 
 export const chatStore = createStore<ChatState>({ ...initial });
 
@@ -50,7 +60,7 @@ export async function loadChat(noteId: string): Promise<void> {
   if (s.noteId !== noteId) {
     stopChat();
     chatStore.set({ ...initial, noteId, status: 'loading' });
-  } else if (s.streaming) {
+  } else if (s.streaming || s.resumingId) {
     return; // keep the live answer
   }
   const seq = ++loadSeq;
@@ -86,7 +96,7 @@ export interface SendOptions {
 export async function sendChat(text: string, opts: SendOptions = {}): Promise<ChatMessage | null> {
   const noteId = chatStore.get().noteId;
   const clean = text.trim();
-  if (!noteId || !clean || chatStore.get().streaming) return null;
+  if (!noteId || !clean || chatStore.get().streaming || chatStore.get().resumingId) return null;
   const ctx = opts.context ?? chatNoteContext();
   const body: ChatRequest = { id: newId(), text: clean, ...ctx, web: opts.web, workspace: opts.workspace };
   const mine: ChatMessage = {
@@ -96,8 +106,9 @@ export async function sendChat(text: string, opts: SendOptions = {}): Promise<Ch
   controller = ac;
   chatStore.set((s) => ({
     ...s,
-    messages: [...s.messages, mine],
-    streaming: { messageId: null, text: '', tools: [], sources: [] },
+    // A new message expires any call still waiting for an answer (the server does the same).
+    messages: [...expirePending(s.messages), mine],
+    streaming: { messageId: null, text: '', tools: [], sources: [], approvals: [] },
     notice: null,
     draftBack: null,
     memory: s.memory && !s.memory.undone ? s.memory : null,
@@ -133,6 +144,9 @@ export async function sendChat(text: string, opts: SendOptions = {}): Promise<Ch
       case 'sources':
         patchTurn((t) => ({ ...t, sources: ev.sources }));
         break;
+      case 'approval':
+        patchTurn((t) => ({ ...t, approvals: upsertApproval(t.approvals, ev.approval) }));
+        break;
       case 'delta':
         patchTurn((t) => ({ ...t, text: t.text + ev.text }));
         break;
@@ -164,7 +178,126 @@ export async function sendChat(text: string, opts: SendOptions = {}): Promise<Ch
 export function stopChat(): void {
   controller?.abort();
   controller = null;
-  if (chatStore.get().streaming) chatStore.patch({ streaming: null, notice: 'Stopped.' });
+  const s = chatStore.get();
+  if (s.streaming || s.resumingId) chatStore.patch({ streaming: null, resumingId: null, deciding: null, notice: 'Stopped.' });
+}
+
+// ---------- connector approvals (Slice E) ----------
+
+function upsertApproval(list: ToolApproval[] | undefined, a: ToolApproval): ToolApproval[] {
+  const cur = list ?? [];
+  return cur.some((x) => x.callId === a.callId) ? cur.map((x) => (x.callId === a.callId ? a : x)) : [...cur, a];
+}
+
+function expirePending(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((m) =>
+    m.approvals?.some((a) => a.status === 'pending')
+      ? { ...m, approvals: m.approvals.map((a) => (a.status === 'pending' ? { ...a, status: 'expired' as const } : a)) }
+      : m,
+  );
+}
+
+function approvalNotice(e: unknown): string {
+  if (e instanceof ApiError) {
+    switch (e.code) {
+      case 'args_changed':
+        return 'That request changed before it ran, so nothing happened. Ask again if you still want it.';
+      case 'already_decided':
+        return 'That request was already answered.';
+      case 'approval_expired':
+        return 'That request expired, so nothing ran. Ask again if you still want it.';
+    }
+    if (e.status === 404) return 'That request is no longer here.';
+  }
+  return noticeFor(e, 'The answer did not come through. Try again in a moment.');
+}
+
+/**
+ * Allow or refuse one connector call. The server resumes the same AI message: its text stays,
+ * new words append, and `done` replaces it. The exact `argsHash` the card showed is sent back,
+ * so nothing runs if the arguments changed in between.
+ */
+export async function decideApproval(
+  noteId: string,
+  approval: ToolApproval,
+  decision: ApprovalDecision['decision'],
+): Promise<ChatMessage | null> {
+  const s0 = chatStore.get();
+  if (s0.noteId !== noteId || s0.streaming || s0.resumingId) return null;
+  const target = s0.messages.find((m) => m.approvals?.some((a) => a.callId === approval.callId));
+  if (!target) return null;
+  let targetId = target.id;
+  const ac = new AbortController();
+  controller = ac;
+  chatStore.set((s) => ({ ...s, resumingId: targetId, deciding: approval.callId, notice: null }));
+  const still = () => chatStore.get().noteId === noteId && controller === ac;
+  const patchMsg = (fn: (m: ChatMessage) => ChatMessage) => {
+    if (!still()) return;
+    chatStore.set((s) => ({ ...s, messages: s.messages.map((m) => (m.id === targetId ? fn(m) : m)) }));
+  };
+  const body: ApprovalDecision = { decision, argsHash: approval.argsHash };
+  let done: ChatMessage | null = null;
+  let failed: string | null = null;
+  let refused = false;
+  try {
+    for await (const ev of postSse(CONNECTOR_ROUTES.approve(noteId, approval.callId), body, ac.signal)) {
+      if (!still()) break;
+      switch (ev.type) {
+        case 'start': {
+          const nextId = ev.messageId;
+          if (nextId && nextId !== targetId) {
+            const prev = targetId;
+            targetId = nextId;
+            chatStore.set((s) => ({ ...s, resumingId: nextId, messages: s.messages.map((m) => (m.id === prev ? { ...m, id: nextId } : m)) }));
+          }
+          const status = decision === 'approve' ? 'approved' : 'denied';
+          patchMsg((m) => ({ ...m, approvals: upsertApproval(m.approvals, { ...approval, status }) }));
+          chatStore.patch({ deciding: null });
+          break;
+        }
+        case 'delta':
+          patchMsg((m) => ({ ...m, text: m.text + ev.text }));
+          break;
+        case 'tool':
+          patchMsg((m) => ({ ...m, toolResults: [...m.toolResults, ev.result] }));
+          break;
+        case 'sources':
+          patchMsg((m) => ({ ...m, sources: ev.sources }));
+          break;
+        case 'approval':
+          patchMsg((m) => ({ ...m, approvals: upsertApproval(m.approvals, ev.approval) }));
+          break;
+        case 'memory':
+          chatStore.patch({ memory: { item: ev.memory, undone: false } });
+          break;
+        case 'done':
+          if (ev.message) done = ev.message;
+          break;
+        case 'error':
+          failed = ev.error.message || 'The answer stopped partway. Try again.';
+          break;
+      }
+    }
+  } catch (e) {
+    if (!ac.signal.aborted) {
+      failed = approvalNotice(e);
+      refused = e instanceof ApiError;
+    }
+  }
+
+  if (controller === ac) controller = null;
+  if (chatStore.get().noteId !== noteId) return done;
+  const finished = done as ChatMessage | null;
+  chatStore.set((s) => ({
+    ...s,
+    messages: finished ? s.messages.map((m) => (m.id === targetId ? finished : m)) : s.messages,
+    resumingId: null,
+    deciding: null,
+    notice: failed ?? s.notice,
+  }));
+  // The server said no before running anything: show what it has now.
+  if (refused) await loadChat(noteId);
+  return finished;
 }
 
 export async function clearChat(): Promise<void> {
