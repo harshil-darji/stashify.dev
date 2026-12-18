@@ -5,9 +5,12 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { devices, type Page } from '@playwright/test';
 import { test, expect, sel, editorReady, typeAtEnd } from '../fixtures/test';
+import { test as appTest, FAKE_APP_ID } from '../fixtures/fakeApp';
+import { freePort, startAppServer } from '../fixtures/server';
 import { answerNamePrompt, openThread, anchorFor, askChat, replyInThread, threadWith } from '../fixtures/ui';
 import { MOCK_FACTS } from '../../shared/ai';
 import { PAGES, ROUTES } from '../../shared/api';
+import { AUTH_ROUTES, type DevicesResponse } from '../../shared/auth';
 
 const DIR = process.env.SCREENSHOT_DIR ?? join(process.cwd(), 'docs', 'screenshots');
 const BOILING = MOCK_FACTS.find((f) => f.id === 'boiling')!;
@@ -23,11 +26,30 @@ const SAMPLE_NOTE = [
   '- Time builds flavour',
 ].join('\n');
 
-async function shot(page: Page, name: string): Promise<void> {
+async function shot(page: Page, name: string, opts: { fullPage?: boolean } = {}): Promise<void> {
   mkdirSync(DIR, { recursive: true });
   // Let fonts and the ink-in settle.
   await page.evaluate(async () => { await document.fonts.ready; });
-  await page.screenshot({ path: join(DIR, `${name}.png`), fullPage: true, animations: 'disabled' });
+  await page.screenshot({ path: join(DIR, `${name}.png`), fullPage: opts.fullPage ?? true, animations: 'disabled' });
+}
+
+/** One element on its own. */
+async function shotOf(page: Page, selector: string, name: string): Promise<void> {
+  mkdirSync(DIR, { recursive: true });
+  await page.evaluate(async () => { await document.fonts.ready; });
+  await page.locator(selector).screenshot({ path: join(DIR, `${name}.png`), animations: 'disabled' });
+}
+
+/**
+ * The settings dialog stops at 680px and scrolls inside. For a picture of a whole section, give
+ * the window room and let the dialog use it, then scroll the section back to its top.
+ */
+async function roomySettings(page: Page, height = 1080): Promise<void> {
+  await page.setViewportSize({ width: 1280, height });
+  await page.addStyleTag({ content: '.set-dialog { height: calc(100vh - 48px) !important; }' });
+}
+async function settingsToTop(page: Page): Promise<void> {
+  await page.locator('.set-body').evaluate((el) => { el.scrollTop = 0; });
 }
 
 test.describe('screenshots', () => {
@@ -156,5 +178,114 @@ test.describe('screenshots', () => {
     } finally {
       await ctx.close();
     }
+  });
+});
+
+// Sign-in screens on a fresh server with passwords only (no dev login, no email links).
+test.describe('screenshots: sign-in and devices', () => {
+  test('owner setup, password sign-in, devices and access', async ({ browser }) => {
+    // A made-up public address, so links shown in Settings read like a real deployment.
+    const port = await freePort();
+    const srv = await startAppServer({
+      PORT: String(port),
+      ENABLE_DEV_LOGIN: '0',
+      MAGIC_LINK_ENABLED: '0',
+      PUBLIC_URL: 'https://notes.example.com',
+      ALLOWED_ORIGINS: `http://127.0.0.1:${port}`,
+    });
+    const opts = { baseURL: srv.baseURL, reducedMotion: 'reduce' as const, colorScheme: 'light' as const };
+    const first = await browser.newContext(opts);
+    const second = await browser.newContext(opts);
+    try {
+      const page = await first.newPage();
+      await page.goto(PAGES.signin);
+      await expect(page.locator('[data-testid="owner-setup"]')).toBeVisible();
+      await page.locator('[data-testid="setup-name"]').fill('Rowan Field');
+      await page.locator('[data-testid="setup-email"]').fill('rowan.field@example.com');
+      await page.locator('[data-testid="setup-password"]').fill('a quiet morning by the lake');
+      await shot(page, 'owner-setup');
+      await page.locator('[data-testid="setup-submit"]').click();
+      await expect(page.locator('main.signin')).toHaveCount(0, { timeout: 15_000 });
+      await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
+
+      // Password sign-in, as a second device sees it.
+      const other = await second.newPage();
+      await other.goto(PAGES.signin);
+      await expect(other.locator('[data-testid="password-submit"]')).toBeVisible();
+      await other.locator('[data-testid="magic-email"]').fill('rowan.field@example.com');
+      await other.locator('[data-testid="password-input"]').fill('a quiet morning by the lake');
+      await shot(other, 'signin-password');
+      await other.locator('[data-testid="password-submit"]').click();
+      await expect(other.locator('main.signin')).toHaveCount(0, { timeout: 15_000 });
+
+      // Settings › Sign-in & devices: two named devices and a pairing code.
+      const { devices } = (await (await page.request.get(AUTH_ROUTES.devices)).json()) as DevicesResponse;
+      for (const d of devices) {
+        await page.request.patch(AUTH_ROUTES.device(d.id), { data: { name: d.current ? 'Studio desktop' : 'Kitchen laptop' } });
+      }
+      await page.goto(PAGES.settings('devices'));
+      await roomySettings(page);
+      await expect(page.locator('[data-testid="device-row"]')).toHaveCount(2);
+      await page.locator('[data-testid="pair-create"]').click();
+      await expect(page.locator('[data-testid="pair-code-display"]')).toBeVisible();
+      await settingsToTop(page);
+      await shot(page, 'settings-devices');
+
+      // Settings › People & access: invite-only, one invite waiting, no Google client yet.
+      await page.goto(PAGES.settings('access'));
+      await page.locator('[data-testid="invite-email"]').fill('ines.moreau@example.com');
+      await page.locator('[data-testid="invite-create"]').click();
+      await expect(page.locator('[data-testid="invite-row"]')).toHaveCount(1);
+      await page.locator('[data-testid="invite-created-done"]').click();
+      await expect(page.locator('[data-testid="google-client-id"]')).toHaveValue('');
+      await roomySettings(page, 1180);
+      await settingsToTop(page);
+      await shot(page, 'settings-access');
+    } finally {
+      await first.close();
+      await second.close();
+      await srv.stop();
+    }
+  });
+});
+
+// Connect apps with a fake app (tests/helpers/fakeMcp.ts) listed in the catalog.
+appTest.describe('screenshots: connect apps', () => {
+  appTest.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
+  });
+
+  appTest('apps, a connection and the chat approval card', async ({ page, signIn, createNote, openNote }) => {
+    await signIn({ email: 'tess.ward@example.com', name: 'Tess Ward' });
+    await page.goto(PAGES.settings('apps'));
+    const tile = page.locator(`[data-testid="app-tile"][data-connector="${FAKE_APP_ID}"]`);
+    const [popup] = await Promise.all([
+      page.context().waitForEvent('page'),
+      tile.locator('[data-testid="app-signin"]').click(),
+    ]);
+    await popup.waitForEvent('close', { timeout: 15_000 }).catch(() => popup.close());
+    await expect(tile).toHaveAttribute('data-status', 'connected', { timeout: 10_000 });
+    await tile.locator('[data-testid="app-access-write"]').check();
+    await expect(tile.locator('[data-testid="app-access-write"]')).toBeChecked();
+    await roomySettings(page);
+    await settingsToTop(page);
+    await shot(page, 'settings-apps');
+
+    await tile.locator('.apps-tools-wrap summary').click();
+    await expect(tile.locator('[data-testid="app-tool"]')).toHaveCount(3);
+    await shotOf(page, `[data-testid="app-tile"][data-connector="${FAKE_APP_ID}"]`, 'settings-apps-connection');
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const id = await createNote({ title: 'Field trip plan', markdown: SAMPLE_NOTE });
+    await openNote(id);
+    await page.locator(sel.chatButton).click();
+    const panel = page.locator(sel.chatPanel);
+    await expect(panel).toBeVisible();
+    await page.locator(sel.chatInput).fill('Please call tool create_page with {"title":"Bread notes"}');
+    await page.locator(sel.chatInput).press('Enter');
+    const card = panel.locator('[data-testid="approval-card"]');
+    await expect(card).toHaveAttribute('data-status', 'pending', { timeout: 15_000 });
+    // The chat panel is fixed to the window, so a full-page picture would cut it short.
+    await shot(page, 'chat-approval', { fullPage: false });
   });
 });
