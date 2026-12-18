@@ -294,6 +294,46 @@ test.describe('screenshots', () => {
       await ctx.close();
     }
   });
+
+  test('every size: phone, tablet and desktop with resized panes', async ({ browser, baseURL }) => {
+    const sizes = [
+      { name: 'layout-phone', device: devices['Pixel 7'] },
+      { name: 'layout-tablet', device: { ...devices['iPad (gen 7) landscape'], hasTouch: false, isMobile: false } },
+      { name: 'layout-desktop', device: { viewport: { width: 1600, height: 940 } } },
+    ];
+    for (const sz of sizes) {
+      const ctx = await browser.newContext({ ...sz.device, baseURL, reducedMotion: 'reduce' });
+      try {
+        const page = await ctx.newPage();
+        const login = await page.request.post(ROUTES.auth.devLogin, { data: { email: 'ana.ruiz@example.com', name: 'Ana Ruiz' } });
+        expect(login.ok()).toBeTruthy();
+        await page.request.patch(ROUTES.settings, { data: { onboarded: true, prefs: { placement: 'right' } } });
+        const created = await page.request.post(ROUTES.notes, { data: { title: 'Kitchen science', markdown: SAMPLE_NOTE } });
+        const id = ((await created.json()) as { note: { id: string } }).note.id;
+        await page.goto(PAGES.note(id));
+        await editorReady(page);
+        await typeAtEnd(page, '');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type(BOILING.example, { delay: 2 });
+        await expect(page.locator(sel.thread).filter({ visible: true }).first()).toBeVisible({ timeout: 10_000 });
+        if (sz.name === 'layout-desktop') {
+          // Wider margin notes, a wider chat: the widths the person dragged to.
+          await page.getByTestId('resize-margin').focus();
+          for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+          await page.locator(sel.chatButton).click();
+          await expect(page.locator(sel.chatPanel)).toBeVisible();
+          await page.getByTestId('resize-chat').focus();
+          for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
+          await page.locator(sel.chatInput).fill('What should I check before I trust this number?');
+        }
+        await page.locator(sel.title).click();
+        await page.waitForTimeout(400);
+        await shot(page, sz.name, { fullPage: false });
+      } finally {
+        await ctx.close();
+      }
+    }
+  });
 });
 
 // Sign-in screens on a fresh server with passwords only (no dev login, no email links).
