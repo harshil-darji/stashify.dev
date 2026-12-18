@@ -84,7 +84,7 @@ it("Linear's pasted API key is checked against the viewer query", async () => {
 	try {
 		const r = await fixture.owner.post(`/api/connectors/${APP}/token`, { token: LINEAR_TOKEN });
 		expect(r.status, JSON.stringify(r.body)).toBe(200);
-		expect(r.body.connection).toMatchObject({ authKind: "token", accountLabel: "Test Writer" });
+		expect(r.body.connection).toMatchObject({ authKind: "token", accountLabel: "Admin" });
 		await read(fixture, { tool: LINEAR_LIST_ISSUES, arguments: {} });
 		expect(linear.reads).toEqual([{}]);
 	} finally {

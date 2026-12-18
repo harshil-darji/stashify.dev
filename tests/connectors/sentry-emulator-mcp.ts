@@ -1,8 +1,6 @@
 // Ported from Plush (packages/server/test/sentry-emulator-mcp.ts), Apache-2.0.
-// Changes for Stashify: the backing service comes from ./emulate, a small stand-in for the
-// `emulate` package, which is not installed here; read tools carry readOnlyHint, as the
-// vendors' own MCP servers mark them, because Stashify sorts tools into reads and writes
-// by their annotations.
+// Changes for Stashify: read tools carry readOnlyHint, as the vendors' own MCP servers
+// mark them, because Stashify sorts tools into reads and writes by their annotations.
 import { once } from "node:events";
 import {
 	createServer,
@@ -12,7 +10,7 @@ import {
 import type { AddressInfo } from "node:net";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { createEmulator, defineEmulator } from "./emulate";
+import { createEmulator, defineEmulator } from "emulate";
 import { z } from "zod";
 
 export const SENTRY_TOKEN = "sentry_test_token";
