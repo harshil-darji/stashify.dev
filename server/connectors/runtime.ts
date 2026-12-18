@@ -21,6 +21,15 @@ const MAX_DESCRIPTION = 1000;
 
 /** The connection can't be used until the person signs in again (status is now needs_auth). */
 export class NeedsSignInError extends Error {}
+/** Access could not be renewed right now (network or server trouble); the sign-in still stands. */
+export class RenewFailedError extends Error {}
+
+function noToken(ctx: Ctx, connectionId: string, target: Target): Error {
+  const row = ctx.db.prepare('SELECT status FROM connector_connections WHERE id = ?').get(connectionId) as { status: string } | undefined;
+  return row?.status === 'needs_auth'
+    ? new NeedsSignInError(`${target.name} needs you to sign in again.`)
+    : new RenewFailedError(`Could not reach ${target.name} to renew access.`);
+}
 
 /**
  * Runs fn against the connection's server with its credentials. On a 401 it refreshes once
@@ -32,14 +41,15 @@ export async function withConnection<T>(
   const endpoint = { url: target.url, custom: !!target.custom };
   if (row.auth_kind === 'none') return withClient(ctx, endpoint, {}, fn, opts);
   const token = await accessToken(ctx, row.id);
-  if (!token) throw new NeedsSignInError(`${target.name} needs you to sign in again.`);
+  if (!token) throw noToken(ctx, row.id, target);
   try {
     return await withClient(ctx, endpoint, { Authorization: `Bearer ${token}` }, fn, opts);
   } catch (e) {
     if (classifyMcpError(e) !== 'unauthorized') throw e;
     if (row.auth_kind === 'oauth') {
       const fresh = await accessToken(ctx, row.id, { staleToken: token });
-      if (fresh && fresh !== token) {
+      if (!fresh) throw noToken(ctx, row.id, target);
+      if (fresh !== token) {
         try {
           return await withClient(ctx, endpoint, { Authorization: `Bearer ${fresh}` }, fn, opts);
         } catch (e2) {
@@ -141,7 +151,7 @@ export const realRuntime: ConnectorRuntime = {
       if (e instanceof NeedsSignInError) {
         return { ok: false, text: `${target.name} needs you to sign in again in Settings, Connect apps.`, sources: [] };
       }
-      const kind = classifyMcpError(e);
+      const kind = e instanceof RenewFailedError ? 'unreachable' : classifyMcpError(e);
       const msg = kind === 'unreachable' ? `Could not reach ${target.name}.` : `${target.name} could not run ${tool.name}: ${mcpErrorMessage(e)}`;
       updateConnection(ctx, row.id, { last_error: msg });
       return { ok: false, text: msg, sources: [] };
