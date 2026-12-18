@@ -103,6 +103,22 @@ test.describe('screenshots', () => {
     await shot(page, 'side-chat');
   });
 
+  test('co-writer mode drafts on request', async ({ page, signIn, createNote, openNote }) => {
+    await signIn({ email: 'sam.rivera@example.com', name: 'Sam Rivera' });
+    const id = await createNote({
+      title: 'Sourdough, week one',
+      markdown: 'My first loaf came out flat. I think the starter was not ready yet.\n\n- Feed it twice a day\n- Wait for it to double',
+    });
+    await openNote(id);
+    await page.locator('[data-testid="cowriter-toggle"]').click();
+    await expect(page.locator('[data-testid="cowriter-chip"]')).toBeVisible();
+    const answer = await askChat(page, 'Write an intro paragraph for this blog post.');
+    await expect(page.locator(sel.chatPanel).getByRole('button', { name: /^stop/i })).toBeHidden({ timeout: 15_000 });
+    await expect(answer).toContainText("Here's a draft you can paste in:");
+    await page.locator(sel.title).click();
+    await shot(page, 'cowriter');
+  });
+
   test('dark mode', async ({ page, signIn, createNote, openNote, api }) => {
     await signIn({ email: 'noor.haddad@example.com', name: 'Noor Haddad' });
     await api.patchSettings({ prefs: { theme: 'dark' } });
