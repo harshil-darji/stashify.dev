@@ -48,6 +48,8 @@ export interface Config {
   connectors?: { allowLoopback: boolean; extraCatalogPath: string | null };
   /** SEALING_KEY: base64 of 32 bytes; overrides DATA_DIR/.sealing-key. */
   sealingKey?: string | null;
+  /** The owner's own command-line AI tools: AI_CLI_TIMEOUT_MS, CLAUDE_BIN, CODEX_BIN, GROK_BIN. */
+  aiCli?: { timeoutMs: number; claudeBin: string; codexBin: string; grokBin: string };
 }
 
 /** Thrown for invalid configuration; the message is safe to print. */
@@ -205,6 +207,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       extraCatalogPath: extraCatalog ? resolve(extraCatalog) : null,
     },
     sealingKey: str(env, 'SEALING_KEY') ?? null,
+    aiCli: {
+      timeoutMs: int(env, 'AI_CLI_TIMEOUT_MS', 120000, 1),
+      claudeBin: str(env, 'CLAUDE_BIN') ?? 'claude',
+      codexBin: str(env, 'CODEX_BIN') ?? 'codex',
+      grokBin: str(env, 'GROK_BIN') ?? 'grok',
+    },
     ...overrides,
   };
   if (prod && !cfg.sessionSecret) cfg.sessionSecret = persistentSecret(cfg.dataDir);
