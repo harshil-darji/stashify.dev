@@ -164,6 +164,59 @@ test.describe('screenshots', () => {
     await shot(page, 'margin-menu', { fullPage: false });
   });
 
+  test('margin bar: lost and resolved notes stay in view', async ({ page, signIn, createNote, openNote, api }) => {
+    await signIn({ email: 'sam.rivera@example.com', name: 'Sam Rivera' });
+    await api.patchSettings({ prefs: { placement: 'right' } });
+    const filler = [
+      'Spaced repetition works because each review lands just before the memory fades.',
+      'Writing the idea in my own words is slower, but it is the version I still remember a week later.',
+      'When a chapter feels easy, I quiz myself before moving on, because easy often means I only recognise it.',
+      'Mixing topics in one session feels worse in the moment and works better on the test.',
+    ];
+    const markdown = Array.from({ length: 6 }, () => filler.join('\n\n')).join('\n\n');
+    const id = await createNote({ title: 'Study notes: things I keep getting wrong', markdown });
+    await openNote(id);
+    for (const fact of [MOCK_FACTS[0], MOCK_FACTS[1]]) {
+      const before = await page.locator(sel.thread).count();
+      await typeAtEnd(page, '');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type(fact.example, { delay: 2 });
+      await expect(page.locator(sel.thread)).toHaveCount(before + 1, { timeout: 15_000 });
+    }
+    await page.getByTestId('margin-menu').click();
+    await page.getByTestId('margin-resolve-all').click();
+    await expect(page.getByTestId('margin-resolved-toggle')).toBeVisible();
+    await typeAtEnd(page, '');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(BOILING.example, { delay: 2 });
+    await expect(page.locator(sel.thread)).toHaveCount(1, { timeout: 15_000 });
+    await page.waitForTimeout(800);
+    await page.evaluate(() => {
+      const anchor = [...document.querySelectorAll('.ProseMirror .anchor')].find((a) => (a.textContent ?? '').includes('boils'))!;
+      const walker = document.createTreeWalker(anchor, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const i = (n.nodeValue ?? '').indexOf('50');
+        if (i < 0) continue;
+        const range = document.createRange();
+        range.setStart(n, i);
+        range.setEnd(n, i + 2);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+        return;
+      }
+    });
+    await page.keyboard.type('100');
+    await expect(page.getByTestId('margin-lost-toggle')).toBeVisible();
+    await typeAtEnd(page, '');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(MOCK_FACTS[3].example, { delay: 2 });
+    await expect(page.locator(sel.thread)).toHaveCount(1, { timeout: 15_000 });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.getByTestId('margin-bar')).toBeInViewport();
+    await page.waitForTimeout(300);
+    await shot(page, 'margin-bar', { fullPage: false });
+  });
+
   test('dark mode', async ({ page, signIn, createNote, openNote, api }) => {
     await signIn({ email: 'noor.haddad@example.com', name: 'Noor Haddad' });
     await api.patchSettings({ prefs: { theme: 'dark' } });
