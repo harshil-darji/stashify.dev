@@ -114,13 +114,18 @@ function readSpace(column: HTMLElement): MarginSpace {
     const side = Math.max(0, Math.round((vw - w) / 2));
     return { viewport: vw, left: side, right: side };
   }
-  return { viewport: vw, left: Math.round(r.left), right: Math.round(vw - r.right) };
+  // An open chat drawer covers the right edge of the window: cards must stop where it starts.
+  const drawer = document.querySelector<HTMLElement>('.chat-panel');
+  const dr = drawer?.getBoundingClientRect();
+  const rightEdge = dr && dr.width > 0 && dr.left < vw ? Math.min(vw, dr.left) : vw;
+  return { viewport: vw, left: Math.round(r.left), right: Math.max(0, Math.round(rightEdge - r.right)) };
 }
 
 /** Free space beside the column, kept fresh on resize, sidebar changes and column resizes. */
 function useMarginSpace(column: HTMLElement | null): MarginSpace {
   const [space, setSpace] = useState<MarginSpace>({ viewport: 1280, left: 300, right: 300 });
   const sidebarOpen = useStore(sessionStore, (s) => s.sidebarOpen);
+  const chatOpen = useStore(noteSession, (s) => s.chatOpen);
   useLayoutEffect(() => {
     if (!column) return;
     const read = () => {
@@ -148,7 +153,7 @@ function useMarginSpace(column: HTMLElement | null): MarginSpace {
       window.removeEventListener('resize', onResize);
       ro?.disconnect();
     };
-  }, [column, sidebarOpen]);
+  }, [column, sidebarOpen, chatOpen]);
   return space;
 }
 
