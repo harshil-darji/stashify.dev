@@ -148,6 +148,22 @@ test.describe('screenshots', () => {
     await shot(page, 'cowriter');
   });
 
+  test('margin menu: clear a noisy margin', async ({ page, signIn, createNote, openNote }) => {
+    await signIn({ email: 'sam.rivera@example.com', name: 'Sam Rivera' });
+    const id = await createNote({ title: 'Study notes: things I keep getting wrong' });
+    await openNote(id);
+    for (const fact of MOCK_FACTS.slice(0, 3)) {
+      const before = await page.locator(sel.thread).count();
+      await typeAtEnd(page, fact.example);
+      await page.keyboard.press('Enter');
+      await expect(page.locator(sel.thread)).toHaveCount(before + 1, { timeout: 15_000 });
+    }
+    await page.locator(sel.title).click();
+    await page.getByTestId('margin-menu').click();
+    await expect(page.getByTestId('margin-go-quiet')).toBeVisible();
+    await shot(page, 'margin-menu', { fullPage: false });
+  });
+
   test('dark mode', async ({ page, signIn, createNote, openNote, api }) => {
     await signIn({ email: 'noor.haddad@example.com', name: 'Noor Haddad' });
     await api.patchSettings({ prefs: { theme: 'dark' } });
