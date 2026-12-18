@@ -1325,3 +1325,134 @@ ${JSON.stringify({ acp: "result", stopReason: "end_turn" })}
 		expect(existsSync(join(home, ".config"))).toBe(false);
 	});
 });
+
+describe("web search turns", () => {
+	function hasRun(argv: string[], sequence: readonly string[]): boolean {
+		return argv.some((_, index) =>
+			sequence.every((part, offset) => argv[index + offset] === part),
+		);
+	}
+
+	it("only Claude Code and Codex offer a web search turn", () => {
+		const offering = createAdapters()
+			.filter((adapter) => adapter.webSearch === true)
+			.map((adapter) => adapter.id);
+		expect(offering).toEqual(["claude", "codex"]);
+	});
+
+	it("gives Claude only its WebSearch tool, and leaves text-only turns with none", async () => {
+		const files = reportDir("stashify-websearch-claude-");
+		process.env.FAKE_CLI_FIXTURE = join(fixtures, "claude-turn.jsonl");
+		await collect(
+			claudeAdapter({ bin: fakeBin }).runTurn(
+				turn({ bot: bot(), textOnly: true, webSearchOnly: true, ephemeral: true }),
+			),
+		);
+		const argv = JSON.parse(readFileSync(files.argv, "utf8")) as string[];
+		expect(hasRun(argv, ["--tools", "WebSearch"])).toBe(true);
+		expect(hasRun(argv, ["--tools", ""])).toBe(false);
+		expect(argv).toContain("--no-session-persistence");
+		expect(argv).toContain("--strict-mcp-config");
+		expect(hasRun(argv, ["--permission-prompt-tool", "stdio"])).toBe(true);
+		const joined = argv.join(" ");
+		for (const flag of FORBIDDEN) expect(joined).not.toContain(flag);
+
+		reportDir("stashify-websearch-claude-text-");
+		await collect(
+			claudeAdapter({ bin: fakeBin }).runTurn(turn({ bot: bot(), textOnly: true })),
+		);
+		const textArgv = JSON.parse(
+			readFileSync(process.env.FAKE_CLI_ARGV_FILE ?? "", "utf8"),
+		) as string[];
+		expect(hasRun(textArgv, ["--tools", ""])).toBe(true);
+		expect(textArgv).not.toContain("WebSearch");
+	});
+
+	for (const approve of [true, false]) {
+		it(`Claude's WebSearch ask goes to decide() (${approve ? "approved" : "refused"})`, async () => {
+			const files = reportDir("stashify-websearch-ask-");
+			process.env.FAKE_CLI_FIXTURE = join(fixtures, "claude-websearch.jsonl");
+			const asked: string[] = [];
+			const events = await collect(
+				claudeAdapter({ bin: fakeBin }).runTurn(
+					turn({
+						bot: bot(),
+						textOnly: true,
+						webSearchOnly: true,
+						decide: (request) => {
+							asked.push(request.toolName);
+							return approve ? "allow-once" : "reject";
+						},
+					}),
+				),
+			);
+			expect(asked).toEqual(["WebSearch"]);
+			expect(events).toContainEqual({
+				type: "tool.started",
+				id: "toolu_ws1",
+				name: "web_search",
+			});
+			const report = JSON.parse(readFileSync(files.report, "utf8"));
+			expect(report.permissions).toEqual([approve ? "allow" : "deny"]);
+			const done = events.find((event) => event.type === "text.done");
+			expect(done && "text" in done ? done.text : "").toContain(
+				approve ? "great-wall-myth" : '"results":[]',
+			);
+		});
+	}
+
+	it("runs a Codex search thread read-only, with shell tools off and live web search on", async () => {
+		const files = reportDir("stashify-websearch-codex-");
+		process.env.FAKE_CLI_FIXTURE = join(fixtures, "codex-turn.jsonl");
+		await collect(
+			codexAdapter({ bin: fakeBin }).runTurn(
+				turn({ bot: bot(), textOnly: true, webSearchOnly: true }),
+			),
+		);
+		const argv = JSON.parse(readFileSync(files.argv, "utf8")) as string[];
+		expect(hasRun(argv, ["-c", 'web_search="live"'])).toBe(true);
+		expect(hasRun(argv, ["-c", "features.shell_tool=false"])).toBe(true);
+		expect(hasRun(argv, ["-c", "features.unified_exec=false"])).toBe(true);
+		const report = JSON.parse(readFileSync(files.report, "utf8"));
+		expect(report.thread.params.sandbox).toBe("read-only");
+		expect(report.thread.params.approvalPolicy).toBe("untrusted");
+
+		reportDir("stashify-websearch-codex-text-");
+		await collect(
+			codexAdapter({ bin: fakeBin }).runTurn(turn({ bot: bot(), textOnly: true })),
+		);
+		const textArgv = JSON.parse(
+			readFileSync(process.env.FAKE_CLI_ARGV_FILE ?? "", "utf8"),
+		) as string[];
+		expect(textArgv.join(" ")).not.toContain("web_search");
+	});
+
+	it("reports Codex webSearch items as web_search tool events in a search turn only", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "stashify-websearch-items-"));
+		const fixture = join(dir, "codex-search.jsonl");
+		writeFileSync(
+			fixture,
+			[
+				{ method: "item/started", params: { item: { id: "ws_1", type: "webSearch", query: "great wall" } } },
+				{ method: "item/completed", params: { item: { id: "ws_1", type: "webSearch", query: "great wall" } } },
+				{ method: "item/completed", params: { item: { id: "msg_1", type: "agentMessage", text: '{"results":[]}' } } },
+				{ method: "turn/completed", params: { turn: { id: "turn-1", status: "completed" } } },
+			]
+				.map((line) => `${JSON.stringify(line)}\n`)
+				.join(""),
+		);
+		process.env.FAKE_CLI_FIXTURE = fixture;
+		const search = await collect(
+			codexAdapter({ bin: fakeBin }).runTurn(
+				turn({ bot: bot(), textOnly: true, webSearchOnly: true }),
+			),
+		);
+		expect(search).toContainEqual({ type: "tool.started", id: "ws_1", name: "web_search" });
+		expect(search).toContainEqual({ type: "tool.finished", id: "ws_1", name: "web_search", status: "done" });
+		const text = await collect(
+			codexAdapter({ bin: fakeBin }).runTurn(turn({ bot: bot(), textOnly: true })),
+		);
+		expect(text.some((event) => event.type.startsWith("tool."))).toBe(false);
+		expect(text).toContainEqual({ type: "text.done", text: '{"results":[]}' });
+	});
+});

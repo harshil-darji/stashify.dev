@@ -91,6 +91,13 @@ export interface HarnessBot {
 export interface TurnInput {
 	/** A reply that must not take actions: every adapter runs without tools. */
 	textOnly?: boolean;
+	/**
+	 * A web search turn (Stashify addition): the only tool left is the CLI's own web search.
+	 * Only adapters whose `webSearch` is true read it; send it together with textOnly, so an
+	 * adapter that doesn't know it still runs with no tools at all. Each permission ask still
+	 * goes to decide(), which should approve the web search tool alone.
+	 */
+	webSearchOnly?: boolean;
 	/** Ask the CLI not to keep this session on disk where it can. */
 	ephemeral?: boolean;
 	bot: HarnessBot;
@@ -118,6 +125,11 @@ export interface TurnInput {
 
 export interface HarnessAdapter {
 	id: HarnessId;
+	/**
+	 * Stashify addition: the CLI has its own web search tool and honours
+	 * TurnInput.webSearchOnly, reporting each search as a tool event named "web_search".
+	 */
+	webSearch?: boolean;
 	detect(): Promise<Harness>;
 	runTurn(input: TurnInput): AsyncIterable<TurnEvent>;
 }

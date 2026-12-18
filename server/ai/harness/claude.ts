@@ -1,6 +1,7 @@
 // Vendored from Plush (packages/harness/src/claude.ts), Apache-2.0. Trimmed for Stashify: no
 // sandbox, no MCP endpoints (browser, team, connected apps) and no copying of the CLI's sign-in
-// files; the CLI finds its own sign-in. Text-only turns run with --tools "".
+// files; the CLI finds its own sign-in. Text-only turns run with --tools "", and a web search
+// turn (webSearchOnly) with --tools WebSearch, its one ask approved or refused by decide().
 import type {
 	Harness,
 	HarnessAdapter,
@@ -47,6 +48,7 @@ export function claudeAdapter(opts?: {
 	const bin = opts?.bin ?? "claude";
 	return {
 		id: "claude",
+		webSearch: true,
 		detect: () => detectClaude(bin, opts?.env),
 		runTurn(input) {
 			return runClaudeTurn(bin, input);
@@ -126,7 +128,9 @@ function claudeArgs(input: TurnInput): string[] {
 		"user",
 		"--include-partial-messages",
 	];
-	if (input.textOnly) args.push("--tools", "");
+	// A web search turn keeps Claude's own WebSearch tool and nothing else.
+	if (input.webSearchOnly) args.push("--tools", "WebSearch");
+	else if (input.textOnly) args.push("--tools", "");
 	if (input.ephemeral) args.push("--no-session-persistence");
 	// Strict config with no servers: no MCP at all, from any settings file.
 	args.push(
@@ -363,7 +367,8 @@ function toolStarts(message: unknown): TurnEvent[] {
 		const recBlock = rec(block);
 		if (str(recBlock?.type) !== "tool_use") continue;
 		const id = str(recBlock?.id);
-		const name = str(recBlock?.name) ?? "tool";
+		const raw = str(recBlock?.name) ?? "tool";
+		const name = raw === "WebSearch" ? "web_search" : raw;
 		if (!id) continue;
 		const detail = toolDetail(recBlock?.input);
 		events.push({

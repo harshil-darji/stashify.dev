@@ -1,7 +1,8 @@
 // Vendored from Plush (packages/harness/src/codex.ts), Apache-2.0. Trimmed for Stashify: no
 // sandbox, no MCP endpoints (browser, team, connected apps) and no copying of the CLI's sign-in
 // files; the CLI finds its own sign-in. Text-only turns turn off the shell tools and run the
-// thread read-only.
+// thread read-only. A web search turn (webSearchOnly) does the same and turns on Codex's own
+// live web search (config web_search = "live"), which needs no approval and runs nothing local.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +32,7 @@ export function codexAdapter(opts?: {
 	const bin = opts?.bin ?? "codex";
 	return {
 		id: "codex",
+		webSearch: true,
 		detect: () => detectCodex(bin, opts?.env),
 		runTurn(input) {
 			return runCodexTurn(bin, input);
@@ -218,13 +220,16 @@ function readCodexCache(env: NodeJS.ProcessEnv = process.env): Model[] {
 /** Config for `codex app-server`. Per-thread settings go over JSON-RPC. */
 function codexArgs(input: TurnInput): string[] {
 	const args = ["app-server"];
-	if (input.textOnly) {
+	if (input.textOnly || input.webSearchOnly) {
 		args.push(
 			"-c",
 			"features.shell_tool=false",
 			"-c",
 			"features.unified_exec=false",
 		);
+	}
+	if (input.webSearchOnly) {
+		args.push("-c", 'web_search="live"');
 	}
 	return args;
 }
@@ -236,7 +241,8 @@ function threadParams(input: TurnInput): Record<string, unknown> {
 		// Codex asks before every command and file change it does not know is
 		// read-only. Each ask goes to the caller's decide() (absent: reject).
 		approvalPolicy: "untrusted",
-		sandbox: input.textOnly ? "read-only" : "workspace-write",
+		sandbox:
+			input.textOnly || input.webSearchOnly ? "read-only" : "workspace-write",
 		...(input.bot.model ? { model: input.bot.model } : {}),
 		...(instructions ? { developerInstructions: instructions } : {}),
 	};
@@ -338,7 +344,9 @@ async function* runCodexTurn(
 						Array.isArray(item?.changes) ? item.changes : [],
 					);
 				}
-				const tool = item ? toolFromItem(item, method) : null;
+				const tool = item
+					? toolFromItem(item, method, input.webSearchOnly === true)
+					: null;
 				if (tool) return [tool];
 				if (
 					method === "item/completed" &&
@@ -464,8 +472,13 @@ const TOOL_ITEMS: Record<string, string> = {
 function toolFromItem(
 	item: Record<string, unknown>,
 	method: string,
+	webSearch = false,
 ): TurnEvent | null {
-	const kind = TOOL_ITEMS[str(item.type) ?? ""];
+	// A web search turn reports Codex's searches, so the caller can tell one ran.
+	const kind =
+		webSearch && str(item.type) === "webSearch"
+			? "web_search"
+			: TOOL_ITEMS[str(item.type) ?? ""];
 	const id = str(item.id);
 	if (!kind || !id) return null;
 	const name = str(item.tool) ?? str(item.server) ?? kind;
