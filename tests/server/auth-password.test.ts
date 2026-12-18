@@ -277,6 +277,13 @@ describe('password sign-up under the sign-up policy', () => {
     } finally { t.ctx.now = real; }
   });
 
+  it('without an invite, a taken email reads like any other (no enumeration)', async () => {
+    const taken = await signUp({ email: 'owner@example.com' });
+    const free = await signUp({ email: 'free@example.com' });
+    expect(taken.status).toBe(403);
+    expect(taken.body).toEqual(free.body);
+  });
+
   it('an existing email is 409 and a weak password is 400', async () => {
     const token = await invite();
     expect((await signUp({ email: 'owner@example.com', invite: token })).status).toBe(409);

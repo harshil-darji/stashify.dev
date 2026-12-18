@@ -100,8 +100,8 @@ export interface NewAccount {
  */
 export function createAccount(ctx: Ctx, a: NewAccount): { user: UserRow; invited: boolean } {
   return tx(ctx.db, () => {
-    if (findUserByEmail(ctx.db, a.email)) throw new HttpError(409, 'account_exists', 'An account with this email already exists. Sign in instead.');
     const inviteHash = assertMayCreateAccount(ctx, a.email, a.invite);
+    if (findUserByEmail(ctx.db, a.email)) throw new HttpError(409, 'account_exists', 'An account with this email already exists. Sign in instead.');
     const now = ctx.now();
     const row = findOrCreateUserByEmail(ctx.db, a.email, now, { name: a.name ?? null, avatarUrl: a.avatarUrl ?? null });
     if (a.googleSub) ctx.db.prepare('UPDATE users SET google_sub = ? WHERE id = ?').run(a.googleSub, row.id);

@@ -158,9 +158,10 @@ export function authRouter(ctx: Ctx, opts: AuthRouterOptions = {}): Router {
     const displayName = readDisplayName(body.displayName);
     const invite = { token: body.invite };
     // Check the policy before the (slow) hash so a closed site answers at once; createAccount
-    // checks again inside its transaction.
-    if (findUserByEmail(ctx.db, email)) throw new HttpError(409, 'account_exists', 'An account with this email already exists. Sign in instead.');
+    // checks again inside its transaction. The policy goes first so that, on an invite-only
+    // site, someone without an invite can't learn which emails have accounts.
     assertMayCreateAccount(ctx, email, invite);
+    if (findUserByEmail(ctx.db, email)) throw new HttpError(409, 'account_exists', 'An account with this email already exists. Sign in instead.');
     const password = validatePassword(body.password, email);
     const passwordHash = await hashPassword(password);
     const { user, invited } = createAccount(ctx, { email, name: displayName, passwordHash, invite });
