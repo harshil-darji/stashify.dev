@@ -1,0 +1,41 @@
+/* Grips on pane edges. A wide invisible hit area with a hairline that shows on hover. */
+.pane-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.pane-handle--end { right: -6px; }
+.pane-handle--start { left: -6px; }
+.pane-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--anchor);
+  opacity: 0;
+  transition: opacity 140ms var(--ease);
+}
+.pane-handle:hover::after,
+.pane-handle:focus-visible::after,
+.pane-handle.is-dragging::after { opacity: 0.6; }
+
+/* While dragging: no text selection, no slide transitions fighting the pointer. */
+.is-resizing-pane,
+.is-resizing-pane * {
+  user-select: none !important;
+  cursor: col-resize !important;
+  transition: none !important;
+}
+
+/* Touch screens and phones: panes are drawers, no grips. */
+@media (max-width: 699.98px), (pointer: coarse) and (max-width: 1023.98px) {
+  .pane-handle { display: none; }
+}

@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 // Resizable panes: widths are clamped, remembered per device, applied as CSS variables and
-// followed across tabs.
-import { describe, it, expect, beforeEach } from 'vitest';
-import { act } from '@testing-library/react';
+// followed across tabs; the grip works by pointer and by keyboard.
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import { STORAGE_PREFIX } from '../../shared/brand';
 import { PANES, KEEP_FOR_TEXT, clampPane, installPaneWidths, paneStore, readPaneWidths, setPaneWidth } from '../../web/src/panes/paneWidths';
+import { ResizeHandle } from '../../web/src/panes/ResizeHandle';
+
+afterEach(cleanup);
 
 const css = (v: string) => document.documentElement.style.getPropertyValue(v);
 
@@ -55,5 +58,39 @@ describe('pane widths', () => {
     const stop = installPaneWidths();
     expect(css('--sidebar-w')).toBe('320px');
     stop();
+  });
+});
+
+describe('ResizeHandle', () => {
+  it('is a labelled separator with its current width', () => {
+    render(<ResizeHandle pane="sidebar" grows="right" />);
+    const h = screen.getByRole('separator', { name: 'Resize the sidebar' });
+    expect(h.getAttribute('aria-valuenow')).toBe('264');
+    expect(h.getAttribute('aria-orientation')).toBe('vertical');
+  });
+
+  it('steps with the arrow keys the way the pane grows, and Home resets', () => {
+    render(<ResizeHandle pane="chat" grows="left" />);
+    const h = screen.getByTestId('resize-chat');
+    fireEvent.keyDown(h, { key: 'ArrowLeft' });
+    expect(paneStore.get().chat).toBe(416);
+    fireEvent.keyDown(h, { key: 'ArrowRight', shiftKey: true });
+    expect(paneStore.get().chat).toBe(352);
+    fireEvent.keyDown(h, { key: 'Home' });
+    expect(paneStore.get().chat).toBe(400);
+  });
+
+  it('drags, saves on release, and resets on double-click', () => {
+    render(<ResizeHandle pane="sidebar" grows="right" />);
+    const h = screen.getByTestId('resize-sidebar');
+    fireEvent.pointerDown(h, { button: 0, clientX: 264, pointerId: 1 });
+    fireEvent.pointerMove(h, { clientX: 330, pointerId: 1 });
+    expect(paneStore.get().sidebar).toBe(330);
+    expect(localStorage.getItem(`${STORAGE_PREFIX}:pane:sidebar`)).toBeNull();
+    fireEvent.pointerUp(h, { pointerId: 1 });
+    expect(localStorage.getItem(`${STORAGE_PREFIX}:pane:sidebar`)).toBe('330');
+    expect(document.documentElement.classList.contains('is-resizing-pane')).toBe(false);
+    fireEvent.doubleClick(h);
+    expect(paneStore.get().sidebar).toBe(264);
   });
 });
