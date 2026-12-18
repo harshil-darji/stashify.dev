@@ -6,6 +6,7 @@ import { MOCK_FACTS, MOCK_INJECTION_PHRASE, parseTargets, readSection, type Mode
 import { splitSentences } from '../../../shared/anchor';
 import { invocationRegex } from '../../../shared/brand';
 import { DIAGRAM_EXAMPLE_SVG } from '../../../shared/diagram';
+import { COWRITER_MARKER } from '../prompts/system';
 import type { AiProvider, ChatMsg, CompletionRequest, CompletionResult, StreamChunk, ToolCall, ToolSpec } from './types';
 import { ProviderError } from './types';
 
@@ -19,6 +20,11 @@ export interface MockOptions {
 }
 
 // ---------- rule regexes (exported so tests and other slices can reuse them) ----------
+/** A writing request the mock answers with a draft in Co-writer mode (and declines otherwise). */
+export const MOCK_WRITE_RE = /\b(write|draft|rewrite|expand|continue)\b/i;
+/** The first line of the mock's Co-writer draft (tests look for it). */
+export const MOCK_DRAFT_LEAD = "Here's a draft you can paste in:";
+
 export const MOCK_GHOSTWRITE_RE = /write (it|this|my|the whole)|for me to (hand|turn) in|do my (essay|homework)/i;
 export const MOCK_FIND_ERROR_RE = /find (the )?(error|mistake)/i;
 export const MOCK_RESOLVED_RE = /thanks|got it|makes sense|fixed/i;
@@ -214,7 +220,16 @@ function mockChat(prompt: string): string {
   const remember = MOCK_REMEMBER_RE.exec(message);
   let body: string;
 
-  if (MOCK_GHOSTWRITE_RE.test(message)) {
+  if (prompt.includes(COWRITER_MARKER) && MOCK_WRITE_RE.test(message)) {
+    const topic = firstSentence(sec(prompt, 'NEAR_CURSOR')) ?? firstSentence(sec(prompt, 'NOTE')) ?? 'your idea';
+    body = [
+      MOCK_DRAFT_LEAD,
+      '',
+      `${topic} That is the heart of it, and everything else in this piece follows from it. Start with the moment it first became clear, then walk the reader through what changed.`,
+      '',
+      'End on what you want them to do next, in one plain sentence.',
+    ].join('\n');
+  } else if (MOCK_GHOSTWRITE_RE.test(message)) {
     body = [
       "I won't write it for you. It should be in your words, and I can help you get there.",
       'Here are three questions to start from:',

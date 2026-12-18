@@ -29,7 +29,7 @@ import {
 import { callConnector, processQueue, recordCallResult, runRounds, type CallInfo, type LoopEnv, type LoopOutcome } from './toolLoop';
 import { contentTerms, noteContext, terms } from './retrieval';
 import {
-  CHAT_RULES, CONNECTOR_RULES, GHOSTWRITE_FALLBACK, GHOSTWRITE_REMINDER, HISTORY_MESSAGES, looksGhostwritten, buildChatUserMessage, citedNumbers, formatHistory, formatNow,
+  chatRules, CONNECTOR_RULES, GHOSTWRITE_FALLBACK, GHOSTWRITE_REMINDER, HISTORY_MESSAGES, looksGhostwritten, buildChatUserMessage, citedNumbers, formatHistory, formatNow,
   hasMemoryIntent, isGhostwriteRequest, memoryFromMarker, memoryFromUserText, safeStreamLength, stripMemoryMarker,
 } from './prompt';
 
@@ -155,7 +155,9 @@ export async function runChatTurn(ctx: Ctx, sse: SseWriter, input: ChatTurnInput
   // 6–8. Prompt.
   const memories = listMemories(ctx, user.id);
   const now = formatNow(at, req.timeZone);
-  const ghost = isGhostwriteRequest(req.text);
+  // Co-writer notes want the writing: no reminder to refuse, no guard swapping the draft out.
+  const cowriter = note.cowriter === 1;
+  const ghost = !cowriter && isGhostwriteRequest(req.text);
   const system = [
     buildSystemPrompt({
       task: 'chat',
@@ -165,8 +167,9 @@ export async function runChatTurn(ctx: Ctx, sse: SseWriter, input: ChatTurnInput
       userName: user.displayName,
       now,
       web: !!webBody,
+      cowriter,
     }),
-    CHAT_RULES,
+    chatRules(cowriter),
     ghost ? GHOSTWRITE_REMINDER : '',
   ].filter(Boolean).join('\n\n');
   const userText = buildChatUserMessage({

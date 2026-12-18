@@ -9,6 +9,8 @@ import { ProviderError } from '../../server/ai/provider/types';
 import { MOCK_FACTS, readSection, type AiStreamEvent, type ChatRequest } from '../../shared/ai';
 import type { ChatMessage, Memory, Thought } from '../../shared/types';
 import { listMemories } from '../../server/memory/repo';
+import { COWRITER_MARKER } from '../../server/ai/prompts/system';
+import { MOCK_DRAFT_LEAD } from '../../server/ai/provider/mock';
 import { noteContext, pickExcerpts } from '../../server/ai/chat/retrieval';
 import {
   GHOSTWRITE_FALLBACK, GHOSTWRITE_REMINDER, formatHistory, looksGhostwritten, hasMemoryIntent, isGhostwriteRequest, memoryFromUserText, safeStreamLength, stripMemoryMarker,
@@ -273,6 +275,41 @@ describe('no ghostwriting (weakness 7)', () => {
     expect(ok.text).toContain('Paragraph 1 of your essay');
     expect(looksGhostwritten(GHOSTWRITE_FALLBACK)).toBe(false);
     expect(looksGhostwritten('- Point one is strong.\n- Point two needs evidence.\n\nWhat is your best source?')).toBe(false);
+  });
+
+  it('Co-writer note: no refusal rule, no reminder, and the mock writes a draft', async () => {
+    const id = insertNoteRow(t.ctx, alice.userId);
+    t.ctx.db.prepare('UPDATE notes SET cowriter = 1 WHERE id = ?').run(id);
+    const r = await chat(alice, id, { text: 'Write my blog intro for me.', noteText: 'Moving to Seattle changed how I work.' });
+    const { system } = lastPrompt();
+    expect(system).toContain(COWRITER_MARKER);
+    expect(system).not.toContain(GHOSTWRITE_REMINDER);
+    expect(system).not.toMatch(/never write their piece/i);
+    expect(r.done!.text).toContain(MOCK_DRAFT_LEAD);
+    expect(r.done!.text).not.toMatch(/won't write it/i);
+    // The same request on an ordinary note is still declined.
+    const plain = insertNoteRow(t.ctx, alice.userId);
+    const no = await chat(alice, plain, { text: 'Write my blog intro for me.', noteText: 'Moving to Seattle changed how I work.' });
+    expect(lastPrompt().system).not.toContain(COWRITER_MARKER);
+    expect(no.done!.text).toMatch(/won't write it/i);
+  });
+
+  it('Co-writer note: the guard lets a full draft through', async () => {
+    const essay = Array.from({ length: 4 }, (_, i) =>
+      `Paragraph ${i + 1} of your post. Seattle taught me to plan around the rain and the light, to batch errands on dry mornings and keep the long, quiet afternoons for the work that needs the most attention from me, which turned out to be the writing I had put off for years while the city kept me busy with everything else.`,
+    ).join('\n\n');
+    setProviderOverride({
+      name: 'mock', model: 'essayist', vision: false, complete: real.complete.bind(real),
+      async *stream(): AsyncIterable<StreamChunk> {
+        yield { type: 'delta', text: essay };
+        yield { type: 'done', result: { text: essay, model: 'essayist', usage: { inputTokens: 1, outputTokens: 1 } } };
+      },
+    });
+    const id = insertNoteRow(t.ctx, alice.userId);
+    t.ctx.db.prepare('UPDATE notes SET cowriter = 1 WHERE id = ?').run(id);
+    const r = await chat(alice, id, { text: 'Write the whole thing for me.', noteText: 'Seattle notes.' });
+    expect(looksGhostwritten(essay)).toBe(true);
+    expect(r.done!.text).toBe(essay);
   });
 
   it('every chat prompt carries the no-ghostwriting rule', async () => {
