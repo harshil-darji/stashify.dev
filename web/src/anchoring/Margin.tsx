@@ -381,7 +381,11 @@ function MarginCards(props: { column: HTMLElement; resolved: ResolvedMode; edito
             onMouseDownCapture={() => {
               if (noteSession.get().activeThoughtId !== id) setActiveThought(id);
             }}
-            onFocusCapture={() => {
+            onFocusCapture={(e) => {
+              // Only focus arriving from outside opens the card. Focus moving within it (Escape
+              // hands focus from the reply box to the card itself) must not reopen it.
+              const from = e.relatedTarget as Node | null;
+              if (from && e.currentTarget.contains(from)) return;
               if (noteSession.get().activeThoughtId !== id) setActiveThought(id);
             }}
             onKeyDown={onSlotKeyDown(id)}
