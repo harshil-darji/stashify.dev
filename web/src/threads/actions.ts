@@ -71,6 +71,61 @@ export async function resolveWithUndo(id: string): Promise<void> {
   showToast({ message: 'Marked as settled.', actionLabel: 'Undo', onAction: () => void setThoughtStatus(id, before), ms: UNDO_MS });
 }
 
+/** What Resolve all and Dismiss all clear: this note's open threads that aren't pinned. */
+export function clearableThoughts(thoughts: Thought[], noteId: string | null): Thought[] {
+  return thoughts.filter((t) => t.status === 'open' && !t.pinned && (noteId === null || t.noteId === noteId));
+}
+
+export interface ClearOptions {
+  /** Replaces the toast's message, e.g. when the note also went quiet. */
+  message?: string;
+  /** Runs on Undo after the threads are back. */
+  onUndo?: () => void;
+}
+
+/** Put threads that a bulk action changed back to open, unless something newer moved them. */
+function reopenLocally(ids: string[], from: ThoughtStatus): void {
+  const back = ids.map(findThought).filter((t): t is Thought => !!t && t.status === from);
+  if (back.length) upsertThoughts(back.map((t) => ({ ...t, status: 'open' as const })));
+}
+
+/**
+ * Resolve all or Dismiss all, with one Undo toast. Pinned threads stay. Returns how many
+ * threads it cleared (0 when there was nothing to clear or the save failed).
+ */
+export async function clearMargin(noteId: string, status: 'resolved' | 'dismissed', opts: ClearOptions = {}): Promise<number> {
+  const targets = clearableThoughts(noteSession.get().thoughts, noteId);
+  if (targets.length === 0) return 0;
+  const ids = targets.map((t) => t.id);
+  const active = noteSession.get().activeThoughtId;
+  upsertThoughts(targets.map((t) => ({ ...t, status })));
+  if (active && ids.includes(active)) setActiveThought(null);
+
+  try {
+    const res = await api.setThoughtsStatus(noteId, { ids, status });
+    for (const t of res?.thoughts ?? []) applyServer(t.id, t);
+  } catch {
+    reopenLocally(ids, status);
+    failed();
+    return 0;
+  }
+
+  const undo = async () => {
+    reopenLocally(ids, status);
+    try {
+      const res = await api.setThoughtsStatus(noteId, { ids, status: 'open' });
+      for (const t of res?.thoughts ?? []) applyServer(t.id, t);
+    } catch {
+      failed();
+    }
+    opts.onUndo?.();
+  };
+  const what = ids.length === 1 ? '1 note' : `${ids.length} notes`;
+  const message = opts.message ?? (status === 'resolved' ? `Settled ${what}.` : `Dismissed ${what}.`);
+  showToast({ message, actionLabel: 'Undo', onAction: () => void undo(), ms: UNDO_MS });
+  return ids.length;
+}
+
 /** The whole thread as plain text: the quote, then each message. */
 export function thoughtPlainText(t: Thought): string {
   const lines = [`“${t.quote}”`, ''];

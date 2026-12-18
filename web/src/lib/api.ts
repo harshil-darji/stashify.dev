@@ -7,7 +7,7 @@ import {
   type NoteList, type NoteListQuery, type NotePatch, type NoteResponse, type NoteTextResponse, type NoteWithState,
   type PersonaInput, type PersonaList, type PersonaResponse, type PersonaVersions, type PublicShare,
   type SearchResponse, type SettingsPatch, type SettingsResponse, type ShareCreate, type ShareState,
-  type SpeakRequest, type SpeakStatus, type SyncRequest, type SyncResponse, type ThoughtList, type ThoughtPatch,
+  type SpeakRequest, type SpeakStatus, type SyncRequest, type SyncResponse, type ThoughtBulkStatus, type ThoughtList, type ThoughtPatch,
   type ThoughtResponse, type WelcomeResponse, type AssetResponse,
 } from '../../../shared/api';
 import type { AiRequest, AiResponse } from '../../../shared/ai';
@@ -82,6 +82,7 @@ export const api = {
   // thoughts
   thoughts: (noteId: string) => request<ThoughtList>('GET', ROUTES.noteThoughts(noteId)),
   patchThought: (id: string, b: ThoughtPatch) => request<ThoughtResponse>('PATCH', ROUTES.thought(id), b),
+  setThoughtsStatus: (noteId: string, b: ThoughtBulkStatus) => request<ThoughtList>('POST', ROUTES.noteThoughtsStatus(noteId), b),
   deleteThought: (id: string) => request<{ ok: true }>('DELETE', ROUTES.thought(id)),
   thoughtToNote: (id: string) => request<NoteWithState>('POST', ROUTES.thoughtToNote(id), {}),
   // ai (non-streaming; streaming lives in web/src/ai/client.ts)
