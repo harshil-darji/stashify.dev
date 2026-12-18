@@ -27,6 +27,15 @@ Taken by the e2e smoke run (`npx playwright test e2e/smoke`) against the product
 | ![Side chat scoped to the note](docs/screenshots/side-chat.png) | ![Dark mode](docs/screenshots/note-dark.png) |
 | ![Settings](docs/screenshots/settings.png) | ![Phone: cards under the sentence](docs/screenshots/phone-inline-cards.png) |
 
+Signing in and connecting apps:
+
+| | |
+|---|---|
+| ![Owner setup on a fresh install](docs/screenshots/owner-setup.png) | ![Password sign-in](docs/screenshots/signin-password.png) |
+| ![Settings: Sign-in & devices, with a pairing code](docs/screenshots/settings-devices.png) | ![Settings: People & access](docs/screenshots/settings-access.png) |
+| ![Settings: Connect apps with one app connected](docs/screenshots/settings-apps.png) | ![A connection: access level and tools](docs/screenshots/settings-apps-connection.png) |
+| ![The side chat asking before an app call that makes changes](docs/screenshots/chat-approval.png) | ![Sign-in with every method on (development)](docs/screenshots/signin.png) |
+
 ## Features
 
 ### Writing
