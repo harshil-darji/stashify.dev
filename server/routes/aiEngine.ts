@@ -10,7 +10,7 @@ import { HttpError, badRequest, currentUser, h, type Ctx } from '../lib/http';
 import { requireOwner } from '../auth/roles';
 import { ProviderError, cliProvider, cliSetup } from '../ai/provider/index';
 import { detectEngines } from '../ai/provider/cli';
-import { effectiveEngine, getAiEngine, updateAiEngine, validateCliModel, cliEnginesPaused } from '../settings/aiEngine';
+import { applyAutoPick, effectiveEngine, getAiEngine, updateAiEngine, validateCliModel, cliEnginesPaused } from '../settings/aiEngine';
 import {
   AI_ENGINE_ROUTES, isCliEngine, normalizeEngine,
   type AiEngineState, type AiEngineTestResponse, type CliEngineInfo,
@@ -20,6 +20,8 @@ export const AI_ENGINE_TEST_PROMPT = 'Reply with OK';
 
 async function engineState(ctx: Ctx, userId: string): Promise<AiEngineState> {
   const found = await detectEngines(cliSetup(ctx));
+  // Nothing set up yet: the first signed-in tool becomes the owner's engine.
+  applyAutoPick(ctx, userId, found);
   const saved = getAiEngine(ctx, userId);
   const row = ctx.db.prepare('SELECT openai_key FROM users WHERE id = ?').get(userId) as { openai_key: string | null } | undefined;
   const engines: CliEngineInfo[] = found.map((e) => ({ ...e, model: saved.models[e.id] ?? null }));

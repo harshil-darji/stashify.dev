@@ -1,6 +1,6 @@
 // The owner's AI engine choice, kept in prefs_json under AI_ENGINE_KEY (never part of Prefs).
 //   server    the server's own provider (env), even when an own key is saved
-//   own_key   the owner's own key/endpoint (Settings › Profile)
+//   own_key   the owner's own key/endpoint (Settings › AI)
 //   cli:<id>  the owner's own subscription through an official command-line tool on the server,
 //             run by one of the harness adapters (server/ai/harness). Ids saved before that
 //             ('claude_cli', 'codex_cli', 'grok_cli') are read as 'cli:claude' and so on.
@@ -110,7 +110,7 @@ export function updateAiEngine(
     if (!engine) throw badRequest("engine must be 'server', 'own_key' or one of the command-line tools this server lists.");
     if (engine === 'own_key') {
       const row = ctx.db.prepare('SELECT openai_key FROM users WHERE id = ?').get(userId) as { openai_key: string | null } | undefined;
-      if (!row?.openai_key) throw badRequest('Add your own key in Profile first.');
+      if (!row?.openai_key) throw badRequest('Add your own key in Settings › AI first.');
     }
     next.engine = engine;
   }
@@ -134,4 +134,46 @@ export function effectiveEngine(ctx: Ctx, userId: string): AiEngine {
   if (s.engine) return s.engine;
   const row = ctx.db.prepare('SELECT openai_key FROM users WHERE id = ?').get(userId) as { openai_key: string | null } | undefined;
   return row?.openai_key ? 'own_key' : 'server';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Picking a command-line tool on its own. When the server has no AI of its own (AI_PROVIDER is
+// none), the owner hasn't chosen an engine and has no own key, the first installed tool that
+// says it is signed in becomes the owner's engine, so a fresh install answers with the owner's
+// own Claude Code, Codex or Grok without a trip to Settings. Only the owner, never while sign-in
+// is set to "never", and never over a choice the owner made (including "server").
+
+/** Tools tried first, in this order; the rest follow in the settings row's order. */
+export const AUTO_PICK_ORDER: readonly CliEngine[] = ['cli:claude', 'cli:codex', 'cli:grok'];
+
+interface FoundEngine { id: CliEngine; installed: boolean; signedIn: boolean | null }
+
+/** True when picking on the owner's behalf is allowed and nothing is set up yet. */
+export function autoPickWanted(ctx: Ctx, userId: string): boolean {
+  const ai = ctx.config.ai;
+  if (ai.disabled || ai.provider !== 'none') return false;
+  if (!isOwner(ctx.db, userId) || cliEnginesPaused(ctx)) return false;
+  if (stored(ctx, userId).engine !== undefined) return false;
+  const row = ctx.db.prepare('SELECT openai_key FROM users WHERE id = ?').get(userId) as { openai_key: string | null } | undefined;
+  return !row?.openai_key;
+}
+
+/** The tool to pick from what was detected, or null. Only a tool that says it is signed in. */
+export function chooseAutoEngine(found: readonly FoundEngine[]): CliEngine | null {
+  const ready = found.filter((e) => e.installed && e.signedIn === true && knownCliEngine(e.id));
+  const rank = (id: CliEngine) => {
+    const i = AUTO_PICK_ORDER.indexOf(id);
+    return i === -1 ? AUTO_PICK_ORDER.length : i;
+  };
+  // A stable sort keeps the row's order among the rest.
+  return [...ready].sort((a, b) => rank(a.id) - rank(b.id))[0]?.id ?? null;
+}
+
+/** Saves the picked tool when that is still wanted. Returns what was saved, or null. */
+export function applyAutoPick(ctx: Ctx, userId: string, found: readonly FoundEngine[]): CliEngine | null {
+  if (!autoPickWanted(ctx, userId)) return null;
+  const engine = chooseAutoEngine(found);
+  if (!engine) return null;
+  updateAiEngine(ctx, userId, { engine });
+  return engine;
 }

@@ -50,6 +50,10 @@ async function main(): Promise<void> {
     const shown = config.host === '0.0.0.0' || config.host === '::' ? 'localhost' : config.host;
     const where = config.env === 'production' ? config.publicUrl : `http://${shown}:${config.port} (app: ${config.publicUrl})`;
     console.log(`[server] ready on ${where} · ${config.env} · ai=${config.ai.disabled ? 'off' : config.ai.provider} · data=${config.dataDir}`);
+    // No AI set up: use the owner's signed-in Claude Code, Codex or Grok, when there is one.
+    void import('./settings/aiEngineAuto').then(({ autoPickAtStart }) => autoPickAtStart(ctx)).then((picked) => {
+      if (picked) console.log(`[ai] no AI was set up; the owner's ${picked.slice(4)} command-line tool now answers.`);
+    });
   });
   server.on('error', (e: NodeJS.ErrnoException) => {
     if (e.code === 'EADDRINUSE') console.error(`[server] port ${config.port} is already in use. Set PORT to another port.`);
