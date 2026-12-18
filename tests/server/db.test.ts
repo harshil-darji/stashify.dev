@@ -29,6 +29,8 @@ const EXPECTED_TABLES = [
   'users', 'sessions', 'magic_links', 'oauth_states', 'folders', 'notes', 'notes_fts', 'thoughts',
   'thought_messages', 'chat_messages', 'personas', 'persona_versions', 'memories', 'shares', 'assets',
   'usage_events', 'schema_migrations',
+  'instance_settings', 'invites', 'pairing_codes', 'connector_clients', 'connector_servers',
+  'connector_connections', 'connector_oauth_flows', 'chat_tool_calls', 'chat_pending_turns',
 ];
 
 describe('openDb', () => {
@@ -144,6 +146,7 @@ describe('user scoping (every table with user data is reachable from a user)', (
     magic_links: 'pre-account sign-in tokens, keyed by email',
     oauth_states: 'pre-account OAuth state, single use',
     schema_migrations: 'bookkeeping',
+    instance_settings: 'instance-wide settings (no user data)',
   };
 
   it('every table has user_id, is owned through personas.owner_id, or hangs off notes/personas', () => {
