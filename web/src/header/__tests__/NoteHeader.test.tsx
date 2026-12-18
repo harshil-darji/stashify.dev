@@ -248,6 +248,23 @@ describe('NoteHeader', () => {
     expect((screen.getByTestId('goal') as HTMLTextAreaElement).value).toBe('');
   });
 
+  it('Co-writer toggle saves on the note and shows a chip that turns it off', async () => {
+    const user = userEvent.setup();
+    openNote(meta());
+    const toggle = screen.getByTestId('cowriter-toggle');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByTestId('cowriter-chip')).toBeNull();
+    await user.click(toggle);
+    expect(apiMock.patchNote).toHaveBeenCalledWith('n1', { cowriter: true });
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    const chip = screen.getByTestId('cowriter-chip');
+    expect(chip.textContent).toMatch(/Co-writer is on/);
+    await user.click(within(chip).getByRole('button', { name: 'Turn off' }));
+    expect(apiMock.patchNote).toHaveBeenLastCalledWith('n1', { cowriter: false });
+    expect(screen.getByTestId('cowriter-toggle').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByTestId('cowriter-chip')).toBeNull();
+  });
+
   it('voice and web toggles persist and report their state', async () => {
     const user = userEvent.setup();
     openNote(meta());

@@ -24,6 +24,13 @@ export const Check = () => (
   </svg>
 );
 
+export const Pen = () => (
+  <svg {...base}>
+    <path d="M10.5 3 13 5.5 6 12.5H3.5V10z" />
+    <path d="M9 4.5 11.5 7" />
+  </svg>
+);
+
 export const Voice = () => (
   <svg {...base}>
     <path d="M3 6.5v3M5.5 4.5v7M8 2.5v11M10.5 5v6M13 7v2" />

@@ -1,5 +1,5 @@
 // OWNER: S10 note-header. Row above the title: persona picker · goal ("Steer") · mode picker
-// (reads along / stays quiet) · Voice toggle · Web toggle · Share (opens ShareDialog, S16)
+// (reads along / stays quiet) · Co-writer toggle (it may write when asked) · Voice toggle · Web toggle · Share (opens ShareDialog, S16)
 // · overflow (copy, export, only my words, duplicate, move to folder, delete).
 // Faded until hover/focus. Every choice is saved on the note (PATCH /api/notes/:id), except
 // "only my words", a view kept per note in this browser (see wordsOnly.ts).
@@ -15,7 +15,7 @@ import { ModePicker } from './ModePicker';
 import { OverflowMenu } from './OverflowMenu';
 import { PersonaPicker } from './PersonaPicker';
 import { HeaderToggle } from './Toggle';
-import { Globe, ShareIcon, Voice } from './icons';
+import { Globe, Pen, ShareIcon, Voice } from './icons';
 import { clearMetaError, updateNoteMeta, useMetaError, useNoteMeta } from './noteMeta';
 import { setWordsOnly, useWordsOnly } from './wordsOnly';
 import './header.css';
@@ -61,6 +61,14 @@ export function NoteHeader(props: { note: NoteMeta }) {
         <GoalEditor noteId={id} value={meta.goal} onSave={(goal) => void updateNoteMeta(id, { goal }, { goal: meta.goal })} />
         <ModePicker value={meta.readMode} onChange={(readMode) => void updateNoteMeta(id, { readMode }, { readMode: meta.readMode })} />
         <HeaderToggle
+          testId="cowriter-toggle"
+          label={HDR.cowriter}
+          icon={<Pen />}
+          on={meta.cowriter}
+          hint={meta.cowriter ? HDR.cowriterOnHint : HDR.cowriterOffHint}
+          onChange={(cowriter) => void updateNoteMeta(id, { cowriter }, { cowriter: meta.cowriter })}
+        />
+        <HeaderToggle
           testId="voice-toggle"
           label={HDR.voice}
           icon={<Voice />}
@@ -101,6 +109,15 @@ export function NoteHeader(props: { note: NoteMeta }) {
           onAnnounce={announce}
         />
       </div>
+
+      {meta.cowriter && (
+        <p className="hdr-chip" data-testid="cowriter-chip">
+          <span>{HDR.cowriterChip}</span>
+          <button type="button" className="hdr-chip-btn" onClick={() => void updateNoteMeta(id, { cowriter: false }, { cowriter: true })}>
+            {HDR.cowriterOff}
+          </button>
+        </p>
+      )}
 
       {wordsOnly && (
         <p className="hdr-chip" data-testid="words-only-chip">
