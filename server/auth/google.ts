@@ -25,15 +25,19 @@
 //   /callback → consume state → POST code + verifier + secret to the token endpoint →
 //               verify the id_token: RS256 signature against Google's JWKS (cached), iss, aud
 //               (and azp), exp/iat with 60s skew, nonce, email_verified → link by google_sub,
-//               else by verified email, else create → session.
+//               else by verified email, else create (under the sign-up policy; an invite from
+//               /start rides along as oauth_states.invite_hash) → session.
+// The client comes from resolveGoogle (googleConfig.ts): env, else the one the owner saved.
 import { createHash, createPublicKey, verify as cryptoVerify, type KeyObject, type webcrypto } from 'node:crypto';
 
 type Jwk = webcrypto.JsonWebKey;
 import type { Ctx } from '../lib/http';
-import { randomToken, newId } from '../lib/ids';
+import { randomToken } from '../lib/ids';
 import { ROUTES } from '../../shared/api';
 import { safeRedirect } from './redirect';
 import { getUser, type UserRow } from './users';
+import { HttpError } from '../lib/http';
+import { createAccount } from './accounts';
 
 export const OAUTH_STATE_TTL_MS = 10 * 60_000;
 export const GOOGLE_ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
@@ -59,13 +63,13 @@ export function googleRedirectUri(ctx: Ctx): string {
 }
 
 /** Store a fresh state and return the URL to send the browser to. */
-export function beginGoogleSignIn(ctx: Ctx, g: GoogleConfig, redirectTo: unknown): string {
+export function beginGoogleSignIn(ctx: Ctx, g: GoogleConfig, redirectTo: unknown, inviteHash?: string | null): string {
   const state = randomToken(24);
   const verifier = randomToken(48); // 64 base64url chars: within RFC 7636's 43..128
   const now = ctx.now();
   ctx.db.prepare(
-    'INSERT INTO oauth_states (state, code_verifier, redirect_to, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
-  ).run(state, verifier, safeRedirect(redirectTo), now, now + OAUTH_STATE_TTL_MS);
+    'INSERT INTO oauth_states (state, code_verifier, redirect_to, created_at, expires_at, invite_hash) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(state, verifier, safeRedirect(redirectTo), now, now + OAUTH_STATE_TTL_MS, inviteHash ?? null);
   const u = new URL(g.authUrl);
   u.searchParams.set('client_id', g.clientId);
   u.searchParams.set('redirect_uri', googleRedirectUri(ctx));
@@ -80,16 +84,16 @@ export function beginGoogleSignIn(ctx: Ctx, g: GoogleConfig, redirectTo: unknown
 }
 
 /** Single-use: the row is deleted whether or not it was still valid. */
-export function consumeState(ctx: Ctx, state: unknown): { verifier: string; redirectTo: string } | null {
+export function consumeState(ctx: Ctx, state: unknown): { verifier: string; redirectTo: string; inviteHash: string | null } | null {
   if (typeof state !== 'string' || !state || state.length > 200) return null;
-  const row = ctx.db.prepare('SELECT code_verifier, redirect_to, expires_at FROM oauth_states WHERE state = ?').get(state) as
-    | { code_verifier: string; redirect_to: string | null; expires_at: number }
+  const row = ctx.db.prepare('SELECT code_verifier, redirect_to, expires_at, invite_hash FROM oauth_states WHERE state = ?').get(state) as
+    | { code_verifier: string; redirect_to: string | null; expires_at: number; invite_hash: string | null }
     | undefined;
   if (!row) return null;
   const del = ctx.db.prepare('DELETE FROM oauth_states WHERE state = ?').run(state);
   if (Number(del.changes) !== 1) return null; // lost a race with a concurrent callback
   if (row.expires_at <= ctx.now()) return null;
-  return { verifier: row.code_verifier, redirectTo: safeRedirect(row.redirect_to) };
+  return { verifier: row.code_verifier, redirectTo: safeRedirect(row.redirect_to), inviteHash: row.invite_hash };
 }
 
 // ---------- token exchange ----------
@@ -239,9 +243,10 @@ export async function verifyIdToken(
 /**
  * Find the user for a verified Google identity: by google_sub, else by verified email (and link
  * the sub), else create one. An email account already linked to a *different* Google account
- * is refused rather than silently re-linked.
+ * is refused rather than silently re-linked. Creating an account follows the sign-up policy
+ * (GoogleAuthError 'closed' when refused); existing accounts are unaffected.
  */
-export function linkGoogleUser(ctx: Ctx, id: GoogleIdentity): UserRow {
+export function linkGoogleUser(ctx: Ctx, id: GoogleIdentity, inviteHash?: string | null): UserRow {
   const db = ctx.db;
   const now = ctx.now();
   const bySub = db.prepare('SELECT * FROM users WHERE google_sub = ?').get(id.sub) as UserRow | undefined;
@@ -257,11 +262,12 @@ export function linkGoogleUser(ctx: Ctx, id: GoogleIdentity): UserRow {
     ).run(id.sub, id.name, id.picture, now, byEmail.id);
     return getUser(db, byEmail.id)!;
   }
-  const uid = newId();
-  db.prepare(
-    'INSERT INTO users (id, email, display_name, avatar_url, google_sub, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).run(uid, id.email, id.name, id.picture, id.sub, now, now);
-  return getUser(db, uid)!;
+  try {
+    return createAccount(ctx, { email: id.email, name: id.name, avatarUrl: id.picture, googleSub: id.sub, invite: { hash: inviteHash } }).user;
+  } catch (e) {
+    if (e instanceof HttpError) throw new GoogleAuthError(e.code === 'account_exists' ? 'account_race' : 'closed');
+    throw e;
+  }
 }
 
 /** Whole callback: state → code exchange → verify → user. Throws GoogleAuthError on any failure. */
@@ -276,5 +282,5 @@ export async function completeGoogleSignIn(
   if (typeof q.code !== 'string' || !q.code || q.code.length > 2048) throw new GoogleAuthError('no_code');
   const idToken = await exchangeCode(ctx, g, q.code, st.verifier);
   const identity = await verifyIdToken(idToken, { clientId: g.clientId, nonce: nonceFor(st.verifier), nowMs: ctx.now(), keyFor });
-  return { user: linkGoogleUser(ctx, identity), redirectTo: st.redirectTo };
+  return { user: linkGoogleUser(ctx, identity, st.inviteHash), redirectTo: st.redirectTo };
 }

@@ -22,13 +22,16 @@ export function normalizeEmail(input: unknown): string | null {
   return e;
 }
 
-/** Create a link for `email`; returns the raw token (only ever placed in the URL). */
-export function createMagicLink(ctx: Ctx, email: string, redirectTo?: unknown): string {
+/**
+ * Create a link for `email`; returns the raw token (only ever placed in the URL). An invite's
+ * hash rides along so the account it may create is checked again when the link is used.
+ */
+export function createMagicLink(ctx: Ctx, email: string, redirectTo?: unknown, inviteHash?: string | null): string {
   const token = randomToken(32);
   const now = ctx.now();
   ctx.db.prepare(
-    'INSERT INTO magic_links (token_hash, email, redirect_to, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
-  ).run(sha256(token), email, safeRedirect(redirectTo), now, now + MAGIC_LINK_TTL_MS);
+    'INSERT INTO magic_links (token_hash, email, redirect_to, created_at, expires_at, invite_hash) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(sha256(token), email, safeRedirect(redirectTo), now, now + MAGIC_LINK_TTL_MS, inviteHash ?? null);
   return token;
 }
 
@@ -41,7 +44,7 @@ export function magicLinkUrl(ctx: Ctx, token: string): string {
  * unknown, expired or already used. node:sqlite is synchronous, so the UPDATE … WHERE used_at
  * IS NULL is the single-use guarantee even under concurrent requests.
  */
-export function consumeMagicLink(ctx: Ctx, token: unknown): { email: string; redirectTo: string } | null {
+export function consumeMagicLink(ctx: Ctx, token: unknown): { email: string; redirectTo: string; inviteHash: string | null } | null {
   if (typeof token !== 'string' || token.length < 16 || token.length > 200) return null;
   const hash = sha256(token);
   const now = ctx.now();
@@ -49,9 +52,9 @@ export function consumeMagicLink(ctx: Ctx, token: unknown): { email: string; red
     'UPDATE magic_links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?',
   ).run(now, hash, now);
   if (Number(res.changes) !== 1) return null;
-  const row = ctx.db.prepare('SELECT email, redirect_to FROM magic_links WHERE token_hash = ?').get(hash) as
-    | { email: string; redirect_to: string | null }
+  const row = ctx.db.prepare('SELECT email, redirect_to, invite_hash FROM magic_links WHERE token_hash = ?').get(hash) as
+    | { email: string; redirect_to: string | null; invite_hash: string | null }
     | undefined;
   if (!row) return null;
-  return { email: row.email, redirectTo: safeRedirect(row.redirect_to) };
+  return { email: row.email, redirectTo: safeRedirect(row.redirect_to), inviteHash: row.invite_hash };
 }
