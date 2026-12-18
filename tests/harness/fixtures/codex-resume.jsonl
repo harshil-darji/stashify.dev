@@ -1,0 +1,4 @@
+{"method": "thread/started", "params": {"thread": {"id": "01a1f2bb-1730-7483-8275-a483ff701961"}}}
+{"method": "turn/started", "params": {"turn": {"id": "turn-1"}}}
+{"method": "item/completed", "params": {"item": {"id": "item_0", "type": "agentMessage", "text": "ok2"}}}
+{"method": "turn/completed", "params": {"turn": {"id": "turn-1", "status": "completed"}}}

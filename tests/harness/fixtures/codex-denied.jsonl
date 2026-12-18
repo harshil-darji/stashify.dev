@@ -1,0 +1,7 @@
+{"method": "thread/started", "params": {"thread": {"id": "22222222-2222-4222-8222-222222222222"}}}
+{"method": "turn/started", "params": {"turn": {"id": "turn-1"}}}
+{"method": "item/completed", "params": {"item": {"id": "item_0", "type": "agentMessage", "text": "I'll try. "}}}
+{"method": "item/started", "params": {"item": {"id": "item_1", "type": "commandExecution", "command": "touch marker.txt", "aggregatedOutput": "", "exitCode": null, "status": "inProgress"}}}
+{"method": "item/completed", "params": {"item": {"id": "item_1", "type": "commandExecution", "command": "touch marker.txt", "aggregatedOutput": "touch: cannot touch 'marker.txt': Read-only file system", "exitCode": 1, "status": "failed"}}}
+{"method": "item/completed", "params": {"item": {"id": "item_2", "type": "agentMessage", "text": "Permission denied."}}}
+{"method": "turn/completed", "params": {"turn": {"id": "turn-1", "status": "completed"}}}

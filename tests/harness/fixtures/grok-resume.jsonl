@@ -1,0 +1,3 @@
+{"acp":"update","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ok"}}}
+{"acp":"update","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"2"}}}
+{"acp":"result","stopReason":"end_turn"}

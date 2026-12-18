@@ -1,0 +1,6 @@
+{"acp":"update","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"I'll check memory."}}}
+{"acp":"update","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Read MEMORY.md","status":"pending"}}
+{"acp":"update","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed"}}
+{"acp":"update","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"1. Fernwood"}}}
+{"acp":"update","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"\n2. TEALWOOD"}}}
+{"acp":"result","stopReason":"end_turn"}

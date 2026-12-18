@@ -1,0 +1,3 @@
+{"acp":"session","sessionId":"44444444-4444-4444-8444-444444444444"}
+{"acp":"update","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Still working."}}}
+{"acp":"crash"}

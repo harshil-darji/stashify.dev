@@ -1,0 +1,4 @@
+{"acp":"permission","id":"perm-1","params":{"sessionId":"s","toolCall":{"toolCallId":"call_1","title":"Delete the database","kind":"delete","name":"bash","rawInput":{"command":"rm -rf /tmp/plush-marker"}},"options":[{"optionId":"allow-once","name":"Allow once","kind":"allow_once"},{"optionId":"always-allow","name":"Always allow","kind":"allow_always"},{"optionId":"reject-once","name":"Reject","kind":"reject_once"},{"optionId":"reject-always","name":"Reject always","kind":"reject_always"}]}}
+{"acp":"result","stopReason":"cancelled","if":"reject"}
+{"acp":"update","if":"allow","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ran"}}}
+{"acp":"result","stopReason":"end_turn","if":"allow"}

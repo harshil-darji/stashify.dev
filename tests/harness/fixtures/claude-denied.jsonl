@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","session_id":"11111111-1111-4111-8111-111111111111"}
+{"type":"stream_event","api_message_id":"msg_1","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"I'll try. "}}}
+{"type":"assistant","message":{"id":"msg_1","content":[{"type":"text","text":"I'll try. "},{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"touch marker.txt"}}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","is_error":true,"content":"Permission to use Bash has been denied."}]}}
+{"type":"stream_event","api_message_id":"msg_2","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Permission denied."}}}
+{"type":"result","subtype":"success","is_error":false,"result":"Permission denied.","permission_denials":[{"tool_name":"Bash","tool_use_id":"toolu_1","tool_input":{"command":"touch marker.txt"}}]}

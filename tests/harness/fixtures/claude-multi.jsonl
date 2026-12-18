@@ -1,0 +1,11 @@
+{"type":"system","subtype":"init","session_id":"sid-multi"}
+{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_A","role":"assistant","content":[]}},"session_id":"sid-multi","api_message_id":"msg_A"}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Let me check "}},"session_id":"sid-multi","api_message_id":"msg_A"}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"the file."}},"session_id":"sid-multi","api_message_id":"msg_A"}
+{"type":"assistant","message":{"id":"msg_A","role":"assistant","content":[{"type":"text","text":"Let me check the file."}]},"session_id":"sid-multi"}
+{"type":"assistant","message":{"id":"msg_A","role":"assistant","content":[{"type":"tool_use","id":"tu_1","name":"Read","input":{"file_path":"a.txt"}}]},"session_id":"sid-multi"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu_1","content":"X"}]},"session_id":"sid-multi"}
+{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_B","role":"assistant","content":[]}},"session_id":"sid-multi","api_message_id":"msg_B"}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"The answer is X"}},"session_id":"sid-multi","api_message_id":"msg_B"}
+{"type":"assistant","message":{"id":"msg_B","role":"assistant","content":[{"type":"text","text":"The answer is X"}]},"session_id":"sid-multi"}
+{"type":"result","subtype":"success","is_error":false,"result":"The answer is X","session_id":"sid-multi"}

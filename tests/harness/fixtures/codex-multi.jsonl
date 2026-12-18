@@ -1,0 +1,8 @@
+{"method": "thread/started", "params": {"thread": {"id": "01a1f2bb-1730-7483-8275-a483ff701961"}}}
+{"method": "turn/started", "params": {"turn": {"id": "turn-1"}}}
+{"method": "item/agentMessage/delta", "params": {"itemId": "item_0", "delta": "I'll check"}}
+{"method": "item/agentMessage/delta", "params": {"itemId": "item_0", "delta": " the files."}}
+{"method": "item/completed", "params": {"item": {"id": "item_0", "type": "agentMessage", "text": "I'll check the files."}}}
+{"method": "item/completed", "params": {"item": {"id": "item_1", "type": "commandExecution", "command": "ls", "aggregatedOutput": "a.txt\n", "exitCode": 0, "status": "completed"}}}
+{"method": "item/completed", "params": {"item": {"id": "item_2", "type": "agentMessage", "text": "The answer is X"}}}
+{"method": "turn/completed", "params": {"turn": {"id": "turn-1", "status": "completed"}}}

@@ -1,0 +1,12 @@
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"extension_ui_request","id":"ui-confirm-1","method":"confirm","title":"plush:tool_approval","message":"{\"toolCallId\":\"call-1\",\"toolName\":\"bash\",\"input\":{\"command\":\"git status\"}}"}
+{"type":"tool_execution_start","toolCallId":"call-1","toolName":"bash","args":{"command":"git status"}}
+{"type":"tool_execution_end","toolCallId":"call-1","toolName":"bash","isError":false}
+{"type":"extension_ui_request","id":"ui-select-1","method":"select","title":"Which target should I build?","options":["web","desktop"]}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"All "}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"clear."}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"All clear."}]}}
+{"type":"turn_end","message":{"role":"assistant"},"toolResults":[]}
+{"type":"agent_end","messages":[],"willRetry":false}
+{"type":"agent_settled","aborted":false}
