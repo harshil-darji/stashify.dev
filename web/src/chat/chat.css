@@ -139,6 +139,62 @@
 }
 .chat-tool::before { content: '· '; }
 
+/* Connector approval card (Slice E). */
+.chat-approvals { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
+.chat-approval {
+  padding: 10px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-family: var(--font-user);
+  font-size: var(--ui-size);
+  color: var(--ink);
+}
+.chat-approval.is-pending { border-color: var(--anchor); box-shadow: var(--shadow); }
+.chat-approval-title { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.chat-approval-tool { font-family: var(--font-mono); font-size: var(--ui-small); }
+.chat-approval-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.chat-approval-badge {
+  padding: 1px 8px;
+  border-radius: var(--pill);
+  background: var(--paper-sunk);
+  color: var(--graphite);
+  font-size: var(--ui-small);
+}
+.chat-approval-badge.is-write { background: var(--wash); color: var(--anchor-ink); }
+.chat-approval-badge.is-destructive { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.chat-approval-badge.is-unreviewed { border: 1px dashed var(--anchor); background: transparent; color: var(--anchor-ink); }
+.chat-approval-args {
+  margin: 0 0 6px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--paper-sunk);
+  color: var(--ink);
+  font: 400 12px / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-approval-actions { display: flex; gap: 8px; margin-top: 8px; }
+.chat-approval-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--pill);
+  background: transparent;
+  color: var(--ink);
+  font: 600 var(--ui-small) / 1.2 var(--font-user);
+  cursor: pointer;
+}
+.chat-approval-btn.is-allow { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.chat-approval-btn:hover:not(:disabled) { border-color: var(--anchor); }
+.chat-approval-btn:disabled { opacity: 0.45; cursor: default; }
+.chat-approval-status { margin: 6px 0 0; font-size: var(--ui-small); color: var(--graphite); }
+.chat-approval.is-denied .chat-approval-status,
+.chat-approval.is-error .chat-approval-status { color: var(--danger); }
+.chat-approval.is-done .chat-approval-status,
+.chat-approval.is-approved .chat-approval-status { color: var(--ok); }
+
 .chat-thinking {
   margin: 0;
   font-family: var(--font-voice);
