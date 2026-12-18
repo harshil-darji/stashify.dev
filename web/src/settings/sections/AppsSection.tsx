@@ -56,6 +56,8 @@ export function AppsSection() {
   const [popupMsg, setPopupMsg] = useState<ConnectorsChannelMessage | null>(null);
   const dataRef = useRef<ConnectorsResponse | null>(null);
   const seq = useRef(0);
+  /** A sign-in result from the URL, named once the list (and so the app's name) has loaded. */
+  const fromUrl = useRef<ConnectorsChannelMessage | null>(null);
   const gateCatalog = useGate('appsCatalog');
   const gateAccess = useGate('appsAccess');
   const showList = gateCatalog || gateAccess;
@@ -73,6 +75,10 @@ export function AppsSection() {
       if (n !== seq.current) return;
       put(d);
       setLoadError(null);
+      if (fromUrl.current) {
+        setNotice(messageText(fromUrl.current, d));
+        fromUrl.current = null;
+      }
     } catch (e) {
       if (n !== seq.current) return;
       if (!dataRef.current) setLoadError(connectorErrorText(e, 'Apps could not load.'));
@@ -90,6 +96,7 @@ export function AppsSection() {
         window.close();
         return;
       }
+      fromUrl.current = msg;
       setNotice(messageText(msg, null));
       navigate(window.location.pathname + stripConnectQuery(window.location.search), { replace: true });
     }
