@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Editor } from '@tiptap/react';
-import type { AiStatus, NoteMeta, Persona } from '../../../../shared/types';
+import type { AiStatus, NoteMeta, Persona, Thought } from '../../../../shared/types';
 
 const apiMock = vi.hoisted(() => ({
   patchNote: vi.fn(),
   folders: vi.fn(),
   duplicateNote: vi.fn(),
   deleteNote: vi.fn(),
+  setThoughtsStatus: vi.fn(),
 }));
 vi.mock('../../lib/api', () => ({ api: apiMock }));
 
@@ -446,5 +447,83 @@ describe('NoteHeader', () => {
     await act(async () => resolvers[0]({}));
     expect(screen.getByTestId('mode-picker').getAttribute('data-mode')).toBe('auto');
     expect(noteSession.get().meta?.readMode).toBe('auto');
+  });
+});
+
+describe('margin menu (Resolve all, Dismiss all, Clear and go quiet)', () => {
+  function thought(id: string, p: Partial<Thought> = {}): Thought {
+    return {
+      id, noteId: 'n1', kind: 'question', status: 'open', pinned: false, origin: 'read', quote: `quote ${id}`,
+      blockId: null, occurrence: 0, personaId: null, personaVersionId: null, createdAt: 1, updatedAt: 1, messages: [],
+      ...p,
+    };
+  }
+  function withThoughts(m: NoteMeta, list: Thought[]) {
+    const r = openNote(m);
+    act(() => noteSession.patch({ thoughts: list }));
+    return r;
+  }
+  const statuses = () => noteSession.get().thoughts.map((t) => `${t.id}:${t.status}`);
+
+  beforeEach(() => {
+    apiMock.setThoughtsStatus.mockImplementation(async (_n: string, b: { ids: string[]; status: Thought['status'] }) => ({
+      thoughts: noteSession.get().thoughts.filter((t) => b.ids.includes(t.id)).map((t) => ({ ...t, status: b.status })),
+    }));
+  });
+
+  it('is hidden while nothing is open, and counts open notes but not pinned ones', () => {
+    withThoughts(meta(), [thought('p', { pinned: true }), thought('r', { status: 'resolved' })]);
+    expect(screen.queryByTestId('margin-menu')).toBeNull();
+    act(() => noteSession.patch({ thoughts: [...noteSession.get().thoughts, thought('a'), thought('b'), thought('c')] }));
+    const btn = screen.getByTestId('margin-menu');
+    expect(btn.textContent).toContain('3 open');
+    expect(btn.getAttribute('aria-label')).toBe('Margin notes: 3 open');
+  });
+
+  it('Resolve all settles the open notes, keeps the pinned one, and hides itself', async () => {
+    const user = userEvent.setup();
+    withThoughts(meta(), [thought('a'), thought('b'), thought('p', { pinned: true })]);
+    await user.click(screen.getByTestId('margin-menu'));
+    expect(within(screen.getByRole('menu')).getAllByText(/Pinned notes stay/)).toHaveLength(2);
+    await user.click(screen.getByTestId('margin-resolve-all'));
+    expect(apiMock.setThoughtsStatus).toHaveBeenCalledWith('n1', { ids: ['a', 'b'], status: 'resolved' });
+    expect(statuses()).toEqual(['a:resolved', 'b:resolved', 'p:open']);
+    expect(screen.queryByTestId('margin-menu')).toBeNull();
+    expect(apiMock.patchNote).not.toHaveBeenCalled();
+  });
+
+  it('Dismiss all dismisses without changing how the note reads', async () => {
+    const user = userEvent.setup();
+    withThoughts(meta(), [thought('a'), thought('b')]);
+    await user.click(screen.getByTestId('margin-menu'));
+    await user.click(screen.getByTestId('margin-dismiss-all'));
+    expect(statuses()).toEqual(['a:dismissed', 'b:dismissed']);
+    expect(apiMock.patchNote).not.toHaveBeenCalled();
+    expect(screen.getByTestId('mode-picker').getAttribute('data-mode')).toBe('auto');
+  });
+
+  it('Clear and go quiet dismisses them all and switches to only when asked; Undo brings both back', async () => {
+    const user = userEvent.setup();
+    withThoughts(meta(), [thought('a'), thought('b')]);
+    await user.click(screen.getByTestId('margin-menu'));
+    await user.click(screen.getByTestId('margin-go-quiet'));
+    expect(apiMock.patchNote).toHaveBeenCalledWith('n1', { readMode: 'ask' });
+    expect(statuses()).toEqual(['a:dismissed', 'b:dismissed']);
+    await waitFor(() => expect(screen.getByTestId('mode-picker').getAttribute('data-mode')).toBe('ask'));
+
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expect(document.body.textContent).toContain('Dismissed 2 notes. Quiet until you ask.');
+    await user.click(undo);
+    await waitFor(() => expect(statuses()).toEqual(['a:open', 'b:open']));
+    await waitFor(() => expect(apiMock.patchNote).toHaveBeenLastCalledWith('n1', { readMode: 'auto' }));
+    await waitFor(() => expect(screen.getByTestId('mode-picker').getAttribute('data-mode')).toBe('auto'));
+  });
+
+  it('offers no go-quiet item when the note is already quiet', async () => {
+    const user = userEvent.setup();
+    withThoughts(meta({ readMode: 'ask' }), [thought('a')]);
+    await user.click(screen.getByTestId('margin-menu'));
+    expect(screen.queryByTestId('margin-go-quiet')).toBeNull();
+    expect(screen.getByTestId('margin-dismiss-all').textContent).toContain('Clear the open note away.');
   });
 });
