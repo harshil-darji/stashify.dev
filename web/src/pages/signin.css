@@ -1,4 +1,4 @@
-/* OWNER: S02 auth. Sign-in page. Tokens only (styles/tokens.css); classes prefixed .signin-. */
+/* OWNER: S02 auth; extended by Slice D (setup, password, pairing, invites). Sign-in page. Tokens only (styles/tokens.css); classes prefixed .signin-. */
 .signin {
   min-height: 100%;
   display: grid;
@@ -203,7 +203,70 @@
   border: 0;
 }
 
+/* Secondary action under the primary one (e.g. the emailed link beside password sign-in). */
+.signin-secondary {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius);
+  border: 1px solid var(--rule);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-family: var(--font-user);
+  font-size: 15px;
+  cursor: pointer;
+  transition: border-color 160ms var(--ease);
+}
+.signin-secondary:hover { border-color: var(--faint); }
+.signin-secondary:disabled { opacity: 0.6; cursor: default; }
+
+.signin-input[readonly] { background: var(--paper-sunk); color: var(--graphite); }
+
+/* A framed step: owner setup and pairing. */
+.signin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 18px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+}
+.signin-card-title {
+  margin: 0;
+  font-family: var(--font-voice);
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.signin-card-body {
+  margin: 0;
+  font-family: var(--font-voice);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--graphite);
+}
+.signin-card-body strong { font-family: var(--font-user); color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+
+.signin-invite { display: flex; flex-direction: column; gap: 6px; text-align: center; }
+
+.signin-code {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  letter-spacing: 0.28em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.signin-code::placeholder { letter-spacing: 0.28em; }
+
+.signin-links {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .signin-sheet { animation: none; }
-  .signin-google, .signin-input, .signin-primary { transition: none; }
+  .signin-google, .signin-input, .signin-primary, .signin-secondary { transition: none; }
 }
