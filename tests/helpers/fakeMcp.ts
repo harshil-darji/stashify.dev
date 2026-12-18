@@ -39,6 +39,8 @@ export interface FakeMcp {
   validToken: string;
   /** Requests that reached /authorize (valid or not). */
   authorizeHits: number;
+  /** When true, /token answers 503 (an outage at the vendor's sign-in server). */
+  tokenEndpointDown: boolean;
   /** Invalidate every access token issued so far (refresh tokens keep working). */
   expireAccessTokens(): void;
   /** Invalidate every refresh token too (the next refresh fails with invalid_grant). */
@@ -74,6 +76,7 @@ export async function startFakeMcp(opts: FakeMcpOptions = {}): Promise<FakeMcp> 
     refreshes: 0,
     validToken: token('fake_pat'),
     authorizeHits: 0,
+    tokenEndpointDown: false,
     expireAccessTokens() { access.clear(); },
     revokeRefreshTokens() { refresh.clear(); },
     addClient(c) { clients.set(c.client_id, { ...c }); },
@@ -144,6 +147,7 @@ export async function startFakeMcp(opts: FakeMcpOptions = {}): Promise<FakeMcp> 
   });
 
   app.post('/token', express.urlencoded({ extended: false }), (req, res) => {
+    if (fake.tokenEndpointDown) { res.status(503).json({ error: 'temporarily_unavailable' }); return; }
     const b = (req.body ?? {}) as Record<string, string | undefined>;
     const client = b.client_id ? clients.get(b.client_id) : undefined;
     if (!client) { res.status(401).json({ error: 'invalid_client' }); return; }

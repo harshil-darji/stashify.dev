@@ -177,6 +177,25 @@ describe('token refresh', () => {
     expect(fake.tokensIssued).toBe(before + 1);
   });
 
+  it('keeps the sign-in when the vendor is briefly down during a refresh', async () => {
+    const conn = (await connectionFor(owner, 'fake-notes'))!;
+    fake.expireAccessTokens();
+    fake.tokenEndpointDown = true;
+    try {
+      const r = await getConnectorRuntime().callTool(t.ctx, owner.userId, { connectionId: conn.id, toolName: 'search_notes' }, { query: 'd' });
+      expect(r).toMatchObject({ ok: false, text: 'Could not reach Fake Notes.' });
+      const mid = (await connectionFor(owner, 'fake-notes'))!;
+      expect(mid.status).toBe('connected');
+      expect(mid.lastError).toBeTruthy();
+    } finally {
+      fake.tokenEndpointDown = false;
+    }
+    const before = fake.tokensIssued;
+    const ok = await getConnectorRuntime().callTool(t.ctx, owner.userId, { connectionId: conn.id, toolName: 'search_notes' }, { query: 'e' });
+    expect(ok.ok).toBe(true);
+    expect(fake.tokensIssued).toBe(before + 1);
+  });
+
   it('marks the connection needs_auth when the refresh token is gone', async () => {
     const res = await connectViaOAuth(member, 'fake-notes');
     expect(res.headers.get('location')).toBe('/settings/apps?connected=fake-notes');
