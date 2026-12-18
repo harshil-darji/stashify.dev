@@ -305,7 +305,9 @@
   background: var(--paper);
   transition: border-color 160ms var(--ease);
 }
-.thread-reply:focus-within { border-color: var(--faint); }
+.thread-reply:focus-within { border-color: var(--anchor); }
+/* The pill itself shows focus; the bare textarea inside must not draw a second ring. */
+.thread-reply-input:focus-visible { outline: none; }
 .thread-reply-input {
   flex: 1;
   min-width: 0;
