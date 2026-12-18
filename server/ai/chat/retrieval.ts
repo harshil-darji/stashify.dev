@@ -4,9 +4,10 @@
 // plus the chunks most relevant to this question, in note order, with "[…]" between them.
 // Relevance comes from S05's retrieveChunks (keyword ranking over the question + the
 // paragraph at the cursor). When the question has no words in common with the note
-// ("find the error", "what's weakest here?"), keyword ranking has nothing to go on, so we
-// rank by how much checkable claim a chunk carries (numbers, dates, absolutes) and spread the
-// picks over the whole note, so the middle is never skipped.
+// ("find the error", "what's weakest here?"), keyword ranking has nothing to go on, even if
+// the cursor paragraph shares words with the note, so we rank by how much checkable claim a
+// chunk carries (numbers, dates, absolutes) and spread the picks over the whole note, so the
+// middle is never skipped.
 import { MAX_NOTE_CONTEXT_CHARS } from '../../../shared/ai';
 import { chunkNote, retrieveChunks, type Chunk } from '../context';
 import type { ToolResult } from '../../../shared/types';
@@ -141,7 +142,11 @@ export function pickExcerpts(text: string, query: string, near: string, k = EXCE
   const chunks = allChunks(text).filter((c) => c.start + c.text.length > HEAD_CHARS); // head already shown
   const q = `${query}\n${near}`.trim();
   const noteTerms = new Set(terms(text));
-  const hasSignal = contentTerms(q).some((t) => noteTerms.has(t));
+  // Only the question decides whether keyword ranking applies. The cursor paragraph is taken
+  // from the note itself, so its words always "match" — and on a note whose paragraphs share
+  // wording, ranking by them alone ignores the question and skips the middle. `near` still
+  // helps rank once the question has words of its own (and goes in whole as NEAR_CURSOR).
+  const hasSignal = contentTerms(query).some((t) => noteTerms.has(t));
 
   let picked: Chunk[] = [];
   if (hasSignal) {
