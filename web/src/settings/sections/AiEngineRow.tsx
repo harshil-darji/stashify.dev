@@ -1,6 +1,8 @@
 // Settings › Profile › AI engine. Owner only: run the AI on the server's own connection, the
-// owner's own key, or the owner's own subscription through Claude Code, Codex or Grok CLI
-// installed on the server. Members never see this row (the server refuses them anyway).
+// owner's own key, or the owner's own subscription through a command-line tool installed on the
+// server (Claude Code, Codex, Grok, Gemini CLI and the others the server's harness lists).
+// Tools the server finds get a card each; the rest are listed under "Not on this server" with
+// how to sign in once installed. Members never see this row (the server refuses them anyway).
 import { useEffect, useState, type FormEvent } from 'react';
 import { useStore } from '../../lib/store';
 import { ApiError, request } from '../../lib/api';
@@ -19,7 +21,7 @@ import './aiEngine.css';
 export const AI_ENGINE_ITEM: SettingItem = {
   id: 'aiEngine',
   label: 'AI engine',
-  keywords: ['engine', 'subscription', 'claude', 'claude code', 'codex', 'chatgpt', 'grok', 'cli', 'command line', 'model'],
+  keywords: ['engine', 'subscription', 'claude', 'claude code', 'codex', 'chatgpt', 'grok', 'gemini', 'opencode', 'copilot', 'cursor', 'pi', 'acp', 'cli', 'command line', 'model'],
 };
 
 export const aiEngineApi = {
@@ -32,6 +34,16 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did n
 
 function seconds(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** "Installed · 2.1.0 · Signed in", as far as the tool says. */
+function foundLine(info: CliEngineInfo): string {
+  if (!info.installed) return 'Not found on this server';
+  const parts = ['Installed'];
+  if (info.version) parts.push(info.version);
+  if (info.signedIn === true) parts.push('Signed in');
+  if (info.signedIn === false) parts.push('Not signed in');
+  return parts.join(' · ');
 }
 
 function CliCard(props: {
@@ -78,10 +90,9 @@ function CliCard(props: {
           data-testid={`ai-engine-${info.id}`}
         />
         <span className="aie-name">{info.label}</span>
-        <span className="aie-found" data-testid={`ai-engine-found-${info.id}`}>
-          {info.installed ? (info.version ? `Installed · ${info.version}` : 'Installed') : 'Not found on this server'}
-        </span>
+        <span className="aie-found" data-testid={`ai-engine-found-${info.id}`}>{foundLine(info)}</span>
       </label>
+      {info.problem && info.signedIn !== false && <p className="aie-signin" data-testid={`ai-engine-problem-${info.id}`}>{info.problem}</p>}
       <p className="aie-signin">Sign in: {info.signIn}</p>
       <form className="aie-model" onSubmit={(e: FormEvent) => { e.preventDefault(); void saveModel(); }}>
         <label className="set-field">
@@ -92,11 +103,17 @@ function CliCard(props: {
             spellCheck={false}
             maxLength={AI_ENGINE_MODEL_MAX}
             value={model}
+            list={info.models.length ? `${id}-models` : undefined}
             data-testid={`ai-engine-model-${info.id}`}
             onChange={(e) => setModel(e.currentTarget.value)}
             onBlur={() => { void saveModel(); }}
           />
         </label>
+        {info.models.length > 0 && (
+          <datalist id={`${id}-models`}>
+            {info.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </datalist>
+        )}
         <button
           type="button"
           className="set-btn"
@@ -117,6 +134,17 @@ function CliCard(props: {
         )
       )}
     </div>
+  );
+}
+
+/** A tool the server didn't find: its name and how to sign in once it is installed. */
+function MissingTool({ info }: { info: CliEngineInfo }) {
+  return (
+    <li className="aie-missing-item" data-testid={`ai-engine-card-${info.id}`}>
+      <span className="aie-name">{info.label}</span>
+      <span className="aie-found" data-testid={`ai-engine-found-${info.id}`}>Not found on this server{info.command ? ` (looked for ${info.command})` : ''}</span>
+      <span className="aie-signin">Once installed: {info.signIn}</span>
+    </li>
   );
 }
 
@@ -166,6 +194,12 @@ export function AiEngineRow() {
     }
   };
 
+  const installed = data.engines.filter((e) => e.installed);
+  // A saved choice whose tool has gone missing keeps a card, so it can be seen and changed.
+  const missing = data.engines.filter((e) => !e.installed && e.id !== data.engine);
+  const gone = data.engines.find((e) => !e.installed && e.id === data.engine);
+  if (gone) installed.push(gone);
+
   const pick = (engine: AiEngine, label: string) => save({ engine }, `Saved. Your AI now runs on ${label}.`);
 
   return (
@@ -189,7 +223,7 @@ export function AiEngineRow() {
               Sign-in is set to never, so anyone with the address acts as you. Your subscription tools stay off until you change that in People &amp; access.
             </p>
           )}
-          {data.engines.map((info) => (
+          {installed.map((info) => (
             <CliCard
               key={info.id}
               info={info}
@@ -199,6 +233,14 @@ export function AiEngineRow() {
               onModel={(model) => save({ models: { [info.id]: model } })}
             />
           ))}
+          {missing.length > 0 && (
+            <details className="aie-missing" open={installed.length === 0} data-testid="ai-engine-missing">
+              <summary>Not on this server ({missing.length})</summary>
+              <ul>
+                {missing.map((info) => <MissingTool key={info.id} info={info} />)}
+              </ul>
+            </details>
+          )}
           {msg && <p className={msg.error ? 'set-error' : 'set-status'} role={msg.error ? 'alert' : 'status'} data-testid="ai-engine-msg">{msg.text}</p>}
         </div>
       )}

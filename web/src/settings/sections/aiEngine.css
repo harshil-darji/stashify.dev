@@ -32,3 +32,16 @@
 .aie-model { display: flex; align-items: flex-end; gap: 8px; }
 .aie-model .set-field { flex: 1; min-width: 0; }
 .aie-card .set-status, .aie-card .set-error { margin: 0; }
+
+.aie-missing { font-size: 13px; color: var(--graphite); }
+.aie-missing > summary { cursor: pointer; padding: 4px 0; }
+.aie-missing ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.aie-missing-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.aie-missing-item .aie-name { font-weight: 500; }

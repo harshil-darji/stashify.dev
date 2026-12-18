@@ -21,9 +21,10 @@ function baseState(): AiEngineState {
     hasOwnKey: false,
     cliPaused: false,
     engines: [
-      { id: 'claude_cli', label: 'Claude Code', command: 'claude', installed: true, version: '2.1.0 (Claude Code)', signIn: 'Run claude in a terminal on the server, then type /login.', model: null },
-      { id: 'codex_cli', label: 'Codex', command: 'codex', installed: true, version: 'codex-cli 0.80.0', signIn: 'Run codex login in a terminal on the server.', model: 'gpt-5' },
-      { id: 'grok_cli', label: 'Grok CLI', command: 'grok', installed: false, version: null, signIn: 'Run grok login in a terminal on the server.', model: null },
+      { id: 'cli:claude', label: 'Claude Code', command: 'claude', installed: true, version: '2.1.0', signedIn: true, problem: null, signIn: 'Run claude in a terminal on the server, then type /login.', model: null, models: [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }] },
+      { id: 'cli:codex', label: 'Codex', command: 'codex', installed: true, version: '0.80.0', signedIn: false, problem: 'Codex is not signed in.', signIn: 'Run codex login in a terminal on the server.', model: 'gpt-5', models: [] },
+      { id: 'cli:grok', label: 'Grok', command: 'grok', installed: false, version: null, signedIn: null, problem: null, signIn: 'Run grok login in a terminal on the server.', model: null, models: [] },
+      { id: 'cli:gemini', label: 'Gemini CLI', command: 'gemini', installed: false, version: null, signedIn: null, problem: null, signIn: 'Run gemini in a terminal on the server and sign in there.', model: null, models: [] },
     ],
   };
 }
@@ -43,7 +44,7 @@ beforeEach(() => {
       return { status: 200, body: state };
     }
     if (c.url === '/api/admin/ai-engine/test') {
-      return c.body.engine === 'claude_cli'
+      return c.body.engine === 'cli:claude'
         ? { status: 200, body: { ok: true, reply: 'OK', message: null, ms: 1200 } }
         : { status: 200, body: { ok: false, reply: null, message: 'Sign in to Codex in a terminal on the server first.', ms: 300 } };
     }
@@ -70,21 +71,29 @@ describe('AiEngineRow', () => {
     render(<AiEngineRow />);
     expect(await screen.findByTestId('ai-engine')).toBeTruthy();
     expect(screen.getByText(AI_ENGINE_EXPLAINER)).toBeTruthy();
-    expect(screen.getByTestId('ai-engine-found-claude_cli').textContent).toBe('Installed · 2.1.0 (Claude Code)');
-    expect(screen.getByTestId('ai-engine-found-grok_cli').textContent).toBe('Not found on this server');
+    expect(screen.getByTestId('ai-engine-found-cli:claude').textContent).toBe('Installed · 2.1.0 · Signed in');
+    expect(screen.getByTestId('ai-engine-found-cli:codex').textContent).toBe('Installed · 0.80.0 · Not signed in');
     expect(screen.getByText(/Run codex login in a terminal on the server/)).toBeTruthy();
-    expect((screen.getByTestId('ai-engine-grok_cli') as HTMLInputElement).disabled).toBe(true);
+    // Tools the server didn't find are listed by name with their sign-in step, and can't be picked.
+    expect(screen.getByTestId('ai-engine-missing').textContent).toContain('Not on this server (2)');
+    expect(screen.getByTestId('ai-engine-found-cli:grok').textContent).toBe('Not found on this server (looked for grok)');
+    expect(screen.getByTestId('ai-engine-card-cli:gemini').textContent).toContain('Gemini CLI');
+    expect(screen.getByTestId('ai-engine-card-cli:gemini').textContent).toContain('Once installed: Run gemini in a terminal on the server and sign in there.');
+    expect(screen.queryByTestId('ai-engine-cli:grok')).toBeNull();
     expect((screen.getByTestId('ai-engine-own_key') as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByTestId('ai-engine-model-codex_cli') as HTMLInputElement).value).toBe('gpt-5');
+    expect((screen.getByTestId('ai-engine-model-cli:codex') as HTMLInputElement).value).toBe('gpt-5');
+    // The models a tool lists are offered as suggestions.
+    const list = (screen.getByTestId('ai-engine-model-cli:claude') as HTMLInputElement).list;
+    expect([...(list?.options ?? [])].map((o) => o.value)).toEqual(['opus', 'sonnet']);
     expect((screen.getByTestId('ai-engine-server') as HTMLInputElement).checked).toBe(true);
   });
 
   it('picking a tool saves it and refreshes the AI status', async () => {
     const user = userEvent.setup();
     render(<AiEngineRow />);
-    await user.click(await screen.findByTestId('ai-engine-claude_cli'));
-    await waitFor(() => expect((screen.getByTestId('ai-engine-claude_cli') as HTMLInputElement).checked).toBe(true));
-    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ engine: 'claude_cli' });
+    await user.click(await screen.findByTestId('ai-engine-cli:claude'));
+    await waitFor(() => expect((screen.getByTestId('ai-engine-cli:claude') as HTMLInputElement).checked).toBe(true));
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ engine: 'cli:claude' });
     expect(screen.getByTestId('ai-engine-msg').textContent).toBe('Saved. Your AI now runs on Claude Code.');
     await waitFor(() => expect(calls.some((c) => c.url === '/api/ai/status')).toBe(true));
   });
@@ -92,14 +101,22 @@ describe('AiEngineRow', () => {
   it('Test shows OK or the reason, and saves a changed model first', async () => {
     const user = userEvent.setup();
     render(<AiEngineRow />);
-    await user.type(await screen.findByTestId('ai-engine-model-claude_cli'), 'sonnet');
-    await user.click(screen.getByTestId('ai-engine-test-claude_cli'));
-    expect((await screen.findByTestId('ai-engine-result-claude_cli')).textContent).toBe('OK. It answered “OK” in 1.2 s.');
-    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ models: { claude_cli: 'sonnet' } });
-    expect(calls.find((c) => c.url.endsWith('/test'))!.body).toEqual({ engine: 'claude_cli', model: 'sonnet' });
-    await user.click(screen.getByTestId('ai-engine-test-codex_cli'));
-    expect((await screen.findByTestId('ai-engine-result-codex_cli')).textContent).toBe('Sign in to Codex in a terminal on the server first.');
-    expect((screen.getByTestId('ai-engine-test-grok_cli') as HTMLButtonElement).disabled).toBe(true);
+    await user.type(await screen.findByTestId('ai-engine-model-cli:claude'), 'sonnet');
+    await user.click(screen.getByTestId('ai-engine-test-cli:claude'));
+    expect((await screen.findByTestId('ai-engine-result-cli:claude')).textContent).toBe('OK. It answered “OK” in 1.2 s.');
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ models: { 'cli:claude': 'sonnet' } });
+    expect(calls.find((c) => c.url.endsWith('/test'))!.body).toEqual({ engine: 'cli:claude', model: 'sonnet' });
+    await user.click(screen.getByTestId('ai-engine-test-cli:codex'));
+    expect((await screen.findByTestId('ai-engine-result-cli:codex')).textContent).toBe('Sign in to Codex in a terminal on the server first.');
+  });
+
+  it('a saved tool the server no longer finds keeps its card, so the choice can be seen and changed', async () => {
+    state = { ...state, engine: 'cli:grok' };
+    render(<AiEngineRow />);
+    const radio = (await screen.findByTestId('ai-engine-cli:grok')) as HTMLInputElement;
+    expect(radio.checked).toBe(true);
+    expect(radio.disabled).toBe(true);
+    expect(screen.getByTestId('ai-engine-missing').textContent).toContain('Not on this server (1)');
   });
 
   it('members see nothing and never ask', async () => {
