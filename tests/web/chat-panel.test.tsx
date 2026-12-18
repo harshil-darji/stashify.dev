@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AiStreamEvent } from '../../shared/ai';
 import type { ChatMessage, Memory, Thought } from '../../shared/types';
+import type { ToolApproval } from '../../shared/connectors';
 import { STORAGE_PREFIX } from '../../shared/brand';
 import { CHAT_QUOTE_EVENT } from '../../web/src/editor/events';
 
@@ -212,6 +213,19 @@ describe('ChatPanel', () => {
     await waitFor(() => expect(noteSession.get().thoughts.map((t) => t.id)).toEqual(['th-1']));
     expect(calls.find((c) => c.url.endsWith('/pin'))!.body).toEqual({ quote: 'Tides follow the Moon.', blockId: 'blk1', occurrence: 0 });
     expect(await screen.findByText('Pinned in the margin')).toBeTruthy();
+  });
+
+  it('a turn paused on an approval shows the card but nothing to copy or pin', async () => {
+    const approval: ToolApproval = {
+      callId: 'call-1', connectionId: 'conn-1', connectorId: 'fake-notes', connectorName: 'Field Notes',
+      toolName: 'create_page', effect: 'write', reviewed: true, argsJson: '{"title":"Draft"}', argsHash: 'a'.repeat(64),
+      status: 'pending', createdAt: 1, expiresAt: Date.now() + 60_000,
+    };
+    routes.push(history([msg({ id: 'u1', author: 'user', text: 'make a page' }), msg({ id: 'ai-1', author: 'ai', text: '', approvals: [approval] })]));
+    render(<ChatPanel noteId={NOTE} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId('approval-card')).toBeTruthy());
+    expect(screen.queryByTestId('chat-copy')).toBeNull();
+    expect(screen.queryByTestId('chat-pin')).toBeNull();
   });
 
   it('clear asks once, then deletes the history', async () => {

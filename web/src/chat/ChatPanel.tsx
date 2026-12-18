@@ -93,7 +93,8 @@ function AiMessage({ m, flashText, busy, resuming, deciding, onDecide }: {
       {m.svg && <DiagramView svg={m.svg} />}
       <SourcesList sources={m.sources} />
       <Approvals approvals={m.approvals} busy={busy} deciding={deciding} onDecide={onDecide} />
-      <div className="chat-msg-actions">
+      {/* A turn paused on an approval has no text yet: nothing to copy or pin. */}
+      {m.text.trim() !== '' && <div className="chat-msg-actions">
         <button
           type="button"
           className="chat-link"
@@ -106,7 +107,7 @@ function AiMessage({ m, flashText, busy, resuming, deciding, onDecide }: {
           Pin to margin
         </button>
         {flashText && <span className="chat-flash" role="status">{flashText}</span>}
-      </div>
+      </div>}
     </div>
   );
 }
