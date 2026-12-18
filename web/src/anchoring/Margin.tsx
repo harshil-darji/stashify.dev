@@ -55,6 +55,15 @@ const caf: (h: number) => void =
 
 const RO: typeof ResizeObserver | undefined = typeof ResizeObserver === 'function' ? ResizeObserver : undefined;
 
+/**
+ * Buttons and links inside a card act on their own. Pressing one must not open the card first:
+ * opening grows it (the reply box appears), the button slides out from under the pointer and the
+ * click never lands.
+ */
+function isCardControl(target: EventTarget | null): boolean {
+  return !!(target as Element | null)?.closest?.('button, a[href], [role="menuitem"]');
+}
+
 function cssEscape(s: string): string {
   return typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(s) : s.replace(/["\\]/g, '\\$&');
 }
@@ -246,6 +255,7 @@ function MarginCards(props: { column: HTMLElement; resolved: ResolvedMode; edito
   const slots = useRef(new Map<string, HTMLElement>());
   const placed = useRef(new Set<string>());
   const footerRef = useRef<HTMLDivElement | null>(null);
+  const controlPress = useRef(false);
 
   const items: LayoutItem[] = cards.map(({ thought, anchor }) => ({
     id: thought.id,
@@ -378,10 +388,17 @@ function MarginCards(props: { column: HTMLElement; resolved: ResolvedMode; edito
             tabIndex={-1}
             role="group"
             aria-label={`Margin note on “${excerpt(thought.quote)}”`}
-            onMouseDownCapture={() => {
+            onMouseDownCapture={(e) => {
+              if (isCardControl(e.target)) {
+                // The press also focuses the button; that focus must not open the card either.
+                controlPress.current = true;
+                setTimeout(() => (controlPress.current = false), 0);
+                return;
+              }
               if (noteSession.get().activeThoughtId !== id) setActiveThought(id);
             }}
             onFocusCapture={(e) => {
+              if (controlPress.current) return;
               // Only focus arriving from outside opens the card. Focus moving within it (Escape
               // hands focus from the reply box to the card itself) must not reopen it.
               const from = e.relatedTarget as Node | null;
@@ -423,7 +440,8 @@ function InlineCards(props: { editor: Editor | null }) {
                       className={`margin-inline-slot${id === activeId ? ' is-active' : ''}`}
                       data-margin-thought={id}
                       tabIndex={-1}
-                      onMouseDownCapture={() => {
+                      onMouseDownCapture={(e) => {
+                        if (isCardControl(e.target)) return;
                         if (noteSession.get().activeThoughtId !== id) setActiveThought(id);
                       }}
                       onKeyDown={(e) => {
