@@ -1,9 +1,6 @@
-// OWNER: Slice 0 stub. Slice B replaces the body with the real runtime and keeps the export.
+// OWNER: Slice B (connectors server). Entry point for the chat tool loop: the test override
+// when one is set, else the real runtime over the user's connections.
 import { connectorRuntimeOverride, type ConnectorRuntime } from './contract';
+import { realRuntime } from './runtime';
 
-const EMPTY: ConnectorRuntime = {
-  async toolsForUser() { return []; },
-  async callTool() { return { ok: false, text: 'Not available', sources: [] }; },
-};
-
-export function getConnectorRuntime(): ConnectorRuntime { return connectorRuntimeOverride() ?? EMPTY; }
+export function getConnectorRuntime(): ConnectorRuntime { return connectorRuntimeOverride() ?? realRuntime; }
