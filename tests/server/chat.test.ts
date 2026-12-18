@@ -172,6 +172,16 @@ describe('long notes (weakness 4)', () => {
     expect(r.done!.toolResults.some((x) => x.tool === 'note_excerpts')).toBe(true);
   });
 
+  it('"find the error" with the cursor in another paragraph still sends the planted fact', async () => {
+    // The editor always sends the cursor paragraph; it shares its wording with every chunk,
+    // so it must not turn a contentless question into a keyword search.
+    const near = text.split('\n\n')[0];
+    expect(noteContext(text, 'Can you find the error?', near, 0).body).toContain(fact);
+    const id = insertNoteRow(t.ctx, alice.userId, { text });
+    const r = await chat(alice, id, { text: 'Can you find the error?', noteText: text, near });
+    expect(r.done!.text).toContain(fact);
+  });
+
   it('a question about the topic retrieves the middle paragraph', () => {
     const { head, chunks } = pickExcerpts(text, 'Is it true you can see the Great Wall from the Moon?', '');
     expect(head.length).toBeLessThanOrEqual(2000);
