@@ -28,7 +28,8 @@ export default defineConfig({
     launchOptions,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    // Video needs Playwright's ffmpeg; set PW_VIDEO=0 where it isn't installed.
+    video: process.env.PW_VIDEO === '0' ? 'off' : 'retain-on-failure',
   },
   projects: [
     {
