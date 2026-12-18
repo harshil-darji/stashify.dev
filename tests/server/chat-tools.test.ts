@@ -2,16 +2,19 @@
 // reads that run at once, results and sources kept in history, the loop's limits and fallbacks,
 // and no tools for ghostwriting requests.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startTestServer, insertNoteRow, type TestClient, type TestServer } from '../helpers/server';
 import { setProviderOverride } from '../../server/ai/provider/index';
 import type { AiProvider, CompletionRequest, StreamChunk } from '../../server/ai/provider/types';
 import { setConnectorRuntimeOverride } from '../../server/connectors/contract';
 import { readSection } from '../../shared/ai';
 import type { ChatMessage } from '../../shared/types';
-import { MAX_CALLS_PER_ROUND, MAX_TOOL_ROUNDS } from '../../shared/connectors';
+import { CONNECTOR_ROUTES, MAX_CALLS_PER_ROUND, MAX_TOOL_ROUNDS } from '../../shared/connectors';
 import { CONNECTOR_RULES, formatHistory } from '../../server/ai/chat/prompt';
 import { TOOLS_UNSUPPORTED_TEXT } from '../../server/ai/chat/toolLoop';
-import { StubRuntime, chat, eventsOf, exposedName, spyProvider } from './chat-tools.stub';
+import { StubRuntime, chat, decide, eventsOf, exposedName, spyProvider } from './chat-tools.stub';
 
 let t: TestServer;
 let alice: TestClient;
@@ -297,5 +300,84 @@ describe('formatHistory', () => {
     }]);
     expect(out).toContain('(Linear · list_issues) xxx');
     expect(out.length).toBeLessThan(2300);
+  });
+});
+
+// ---------- through the real runtime (Slice B's fake MCP server) ----------
+// Skipped until tests/helpers/fakeMcp.ts exists (it lands with the connectors server).
+const FAKE_MCP = new URL('../helpers/fakeMcp.ts', import.meta.url);
+const haveFakeMcp = existsSync(FAKE_MCP);
+
+describe.skipIf(!haveFakeMcp)('through the real connector runtime', () => {
+  interface FakeMcp { url: string; calls: { tool: string; args: unknown }[]; close(): Promise<void> }
+  let fake: FakeMcp;
+  let real: TestServer;
+  let carol: TestClient;
+  let connectionId: string;
+  let dir: string;
+
+  beforeAll(async () => {
+    const mod = (await import(/* @vite-ignore */ FAKE_MCP.href)) as {
+      startFakeMcp(o?: { auth?: 'oauth' | 'token' | 'none' }): Promise<FakeMcp>;
+      fakeCatalogEntry(f: FakeMcp, id?: string): object;
+    };
+    fake = await mod.startFakeMcp({ auth: 'none' });
+    dir = mkdtempSync(join(tmpdir(), 'nb-catalog-'));
+    const file = join(dir, 'catalog.json');
+    writeFileSync(file, JSON.stringify([mod.fakeCatalogEntry(fake, 'fake-notes')]));
+    real = await startTestServer({ CONNECTORS_EXTRA_CATALOG: file, CONNECTORS_ALLOW_LOOPBACK: '1' });
+    carol = await real.login('carol-real@example.com', 'Carol');
+  });
+  afterAll(async () => {
+    await real?.close();
+    await fake?.close();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+  beforeEach(() => {
+    setConnectorRuntimeOverride(null);
+    setProviderOverride(undefined);
+  });
+
+  async function connect(access: 'read' | 'write') {
+    if (!connectionId) {
+      const r = await carol.post(CONNECTOR_ROUTES.connect('fake-notes'), {});
+      expect(r.status).toBe(200);
+      expect(r.body.status).toBe('connected');
+      connectionId = r.body.connection.id;
+    }
+    expect((await carol.patch(CONNECTOR_ROUTES.connection(connectionId), { access })).status).toBe(200);
+  }
+
+  it('auto-runs search_notes and answers from it', async () => {
+    await connect('write');
+    const id = insertNoteRow(real.ctx, carol.userId, { text: 'Sea notes.' });
+    const r = await chat(carol, id, { text: 'call tool search_notes with {"query":"tides"}' });
+    expect(r.done!.text).toMatch(/^From fake_notes__search_notes: "Found: Field notes about tides"/);
+    expect(r.done!.toolResults.find((x) => x.tool === 'connector')!.connector!.status).toBe('ok');
+    expect(r.done!.sources.some((s) => s.url === 'https://fake.example/notes/1')).toBe(true);
+    expect(fake.calls.filter((c) => c.tool === 'search_notes')).toHaveLength(1);
+  });
+
+  it('create_page waits for approval, then runs once', async () => {
+    await connect('write');
+    const id = insertNoteRow(real.ctx, carol.userId, { text: 'Sea notes.' });
+    const r = await chat(carol, id, { text: 'call tool create_page with {"title":"Draft"}' });
+    const [ev] = eventsOf(r, 'approval');
+    expect(ev.approval).toMatchObject({ toolName: 'create_page', status: 'pending' });
+    expect(fake.calls.filter((c) => c.tool === 'create_page')).toHaveLength(0);
+    const res = await decide(carol, id, ev.approval.callId, 'approve', ev.approval.argsHash);
+    expect(res.done!.id).toBe(r.done!.id);
+    expect(res.done!.text).toContain('Created page Draft');
+    expect(fake.calls.filter((c) => c.tool === 'create_page')).toHaveLength(1);
+  });
+
+  it("with access 'read', create_page is not offered", async () => {
+    await connect('read');
+    const spy = spyProvider();
+    setProviderOverride(spy);
+    const id = insertNoteRow(real.ctx, carol.userId, { text: 'Sea notes.' });
+    const r = await chat(carol, id, { text: 'call tool create_page with {"title":"Draft"}' });
+    expect(toolNames(spy.requests[0])).not.toContain('fake_notes__create_page');
+    expect(eventsOf(r, 'approval')).toEqual([]);
   });
 });
