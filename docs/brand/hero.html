@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Source for docs/brand/hero.png. Regenerate with: node scripts/brand/hero.mjs -->
+<html><head><meta charset="utf-8"><style>
+@font-face { font-family: Figtree; src: url(../../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2) format('woff2'); font-weight: 300 900; }
+@font-face { font-family: Literata; font-style: italic; src: url(../../node_modules/@fontsource-variable/literata/files/literata-latin-wght-italic.woff2) format('woff2'); font-weight: 200 900; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 1400px; height: 690px; overflow: hidden; }
+body {
+  font-family: Figtree, sans-serif; color: #23211d; position: relative;
+  background:
+    radial-gradient(700px 500px at 8% 0%, rgba(176,131,44,.20), transparent 70%),
+    radial-gradient(800px 600px at 100% 100%, rgba(52,64,122,.22), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgba(35,33,29,.10) 1px, transparent 1.4px) 0 0 / 22px 22px,
+    #f4f1ea;
+}
+.left { position: absolute; left: 72px; top: 70px; width: 520px; }
+.logo { height: 58px; display: block; }
+h1 { margin-top: 54px; font-size: 58px; line-height: 1.02; font-weight: 800; letter-spacing: -1.8px; }
+h1 em { display: block; margin-top: 10px; font-family: Literata, serif; font-style: italic; font-weight: 500; letter-spacing: -1px; color: #34407a; font-size: 52px; }
+p.sub { margin-top: 26px; font-size: 21px; line-height: 1.5; color: #4a463f; max-width: 470px; }
+.chips { margin-top: 34px; display: flex; flex-wrap: wrap; gap: 10px; }
+.chip { font-size: 15px; font-weight: 600; padding: 8px 14px; border-radius: 999px; background: rgba(251,249,244,.9); border: 1.5px solid rgba(35,33,29,.14); }
+.chip b { color: #b0832c; }
+.win { position: absolute; left: 636px; top: 118px; width: 700px; border-radius: 16px; overflow: hidden; background: #f4f1ea;
+  box-shadow: 0 40px 80px -20px rgba(35,33,29,.35), 0 0 0 1.5px rgba(35,33,29,.12); transform: rotate(-1.2deg); }
+.bar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: #ebe7dd; border-bottom: 1px solid rgba(35,33,29,.10); }
+.bar i { width: 12px; height: 12px; border-radius: 50%; background: #d4cfc4; display: block; }
+.bar span { margin-left: 14px; font-size: 13px; color: #7a756b; }
+.shot { height: 345px; overflow: hidden; }
+.shot img { display: block; width: 819px; margin: -32px 0 0 -76px; }
+.callout { position: absolute; left: 1010px; top: 585px; width: 330px; transform: rotate(-2deg);
+  font-family: Literata, serif; font-style: italic; font-size: 22px; line-height: 1.3; color: #34407a; }
+.callout::before { content: ''; position: absolute; left: 210px; top: -58px; width: 2px; height: 48px; background: repeating-linear-gradient(#b0832c 0 4px, transparent 4px 9px); }
+</style></head><body>
+<div class="left">
+  <img class="logo" src="logo.svg" alt="Stashify">
+  <h1>You write.<em>It asks the right question.</em></h1>
+  <p class="sub">An open-source notebook with a quiet reader in the margin. It won't write your work unless you ask. When it has nothing useful to say, it stays quiet.</p>
+  <div class="chips">
+    <span class="chip"><b>●</b> Open source</span>
+    <span class="chip">Any model, or your own Claude / Codex</span>
+    <span class="chip">Works offline</span>
+    <span class="chip">Self-host anywhere Node runs</span>
+  </div>
+</div>
+<div class="win"><div class="bar"><i></i><i></i><i></i><span>stashify</span></div><div class="shot"><img src="../screenshots/hero-app.png" alt=""></div></div>
+<div class="callout">One question, pinned to the exact sentence.</div>
+</body></html>
