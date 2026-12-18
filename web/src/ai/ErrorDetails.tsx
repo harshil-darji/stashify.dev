@@ -32,13 +32,27 @@ export function ErrorDetails({ detail, testId = 'error-details', placement = 'to
     if (refocus) btn.current?.focus();
   }, []);
 
-  // Anchor to the link, staying on screen (fixed, so a scrolling panel can't clip it).
+  // Anchor to the line that holds the link (the friendly message and the link together), so the
+  // popover sits beside the message instead of covering it, and stays on screen (fixed, so a
+  // scrolling panel can't clip it).
   useLayoutEffect(() => {
     const ref = btn.current;
     const el = pop.current;
     if (!open || !ref || !el) return;
+    const line = {
+      contextElement: ref,
+      getBoundingClientRect: () => {
+        const a = ref.getBoundingClientRect();
+        const b = ref.closest('.errd')?.parentElement?.getBoundingClientRect() ?? a;
+        const left = Math.min(a.left, b.left);
+        const top = Math.min(a.top, b.top);
+        const right = Math.max(a.right, b.right);
+        const bottom = Math.max(a.bottom, b.bottom);
+        return { x: left, y: top, left, top, right, bottom, width: right - left, height: bottom - top };
+      },
+    };
     const update = () => {
-      void computePosition(ref, el, {
+      void computePosition(line, el, {
         strategy: 'fixed',
         placement: placement === 'top' ? 'top-start' : 'bottom-start',
         middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],

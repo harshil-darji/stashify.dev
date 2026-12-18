@@ -38,10 +38,11 @@ test.describe('error details', () => {
     // Not the owner of this site: no server paths or stack.
     await expect(pop.getByTestId('chat-error-details-debug')).toHaveCount(0);
 
-    // The popover sits next to its link, inside the window.
-    const lb = (await link.boundingBox())!;
+    // The popover sits just above the friendly line (without covering it), inside the window.
+    const nb = (await page.getByTestId('chat-notice').boundingBox())!;
     const pb = (await pop.boundingBox())!;
-    expect(Math.abs(pb.y + pb.height - lb.y)).toBeLessThan(40);
+    expect(pb.y + pb.height).toBeLessThanOrEqual(nb.y + 1);
+    expect(nb.y - (pb.y + pb.height)).toBeLessThan(20);
     expect(pb.x).toBeGreaterThanOrEqual(0);
     expect(pb.x + pb.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 
