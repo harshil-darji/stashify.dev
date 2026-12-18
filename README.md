@@ -17,6 +17,16 @@ The AI helps you think. It never writes your piece for you: asked to, it offers 
 
 ---
 
+## Screenshots
+
+Taken by the e2e smoke run (`npx playwright test e2e/smoke`) against the production build with the mock AI.
+
+| | |
+|---|---|
+| ![Welcome note with a margin question and diagram](docs/screenshots/welcome-note.png) | ![A margin question and reply](docs/screenshots/note-thread-reply.png) |
+| ![Side chat scoped to the note](docs/screenshots/side-chat.png) | ![Dark mode](docs/screenshots/note-dark.png) |
+| ![Settings](docs/screenshots/settings.png) | ![Phone: cards under the sentence](docs/screenshots/phone-inline-cards.png) |
+
 ## Features
 
 ### Writing
