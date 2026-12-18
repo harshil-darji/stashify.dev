@@ -1,6 +1,7 @@
 // OWNER: S04 ai-provider. Frozen contract used by S05 (tasks), S11 (chat), S18 (tts).
 import type { CliEngine } from '../../../shared/aiEngine';
 import type { RawResult } from '../../search/normalize';
+import type { AiErrorCode } from '../../../shared/aiError';
 
 export type ContentPart =
   | { type: 'text'; text: string }
@@ -70,9 +71,19 @@ export interface AiProvider {
   readonly canSearchWeb?: boolean;
   /** One web search with the engine's own search; raw results, or a ProviderError. */
   searchWeb?(query: string, o: { limit: number; signal?: AbortSignal; timeoutMs?: number }): Promise<RawResult[]>;
+  /** The engine's plain-text name for error details ("Claude Code"); derived from `name` when absent. */
+  readonly label?: string;
+}
+
+/** Extra facts about a failure, for the "Details" popover (server/ai/errorDetail.ts). */
+export interface ProviderErrorInfo {
+  /** The kind, when the provider knows it for sure (else it is guessed from status and message). */
+  code?: AiErrorCode;
+  /** More of the raw error (tool output, low-level cause). Shown only to the owner, redacted. */
+  raw?: string;
 }
 
 /** Thrown for upstream failures; routes map it to 502 model_error. */
 export class ProviderError extends Error {
-  constructor(message: string, public status?: number) { super(message); }
+  constructor(message: string, public status?: number, public info?: ProviderErrorInfo) { super(message); }
 }

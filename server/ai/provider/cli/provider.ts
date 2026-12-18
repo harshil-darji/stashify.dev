@@ -75,7 +75,8 @@ export class CliProvider implements AiProvider {
     this.model = opts.model?.trim() || opts.label;
   }
 
-  private get label(): string {
+  /** The tool's plain-text name ("Claude Code"), also shown in error details. */
+  get label(): string {
     return this.opts.label;
   }
 

@@ -7,6 +7,7 @@
 
 import type { ID, Source, Thought, ThoughtKind, ChatMessage, ToolResult, UsageInfo, Memory } from './types';
 import type { ToolApproval } from './connectors';
+import type { AiErrorDetail } from './aiError';
 
 // ============ 1. client <-> server ============
 
@@ -114,6 +115,8 @@ export interface AiResponse {
   /** Notes the server discarded (quote not found in target, over cap, etc.). For tests/telemetry. */
   dropped?: number;
   usage: UsageInfo;
+  /** draw: the model failed and the thread got the calm fallback; this says why. */
+  errorDetail?: AiErrorDetail;
 }
 
 /** Error bodies for /api/ai and /api/notes/:id/chat. */
@@ -121,6 +124,8 @@ export interface AiErrorBody {
   error: 'limit' | 'ai_unavailable' | 'bad_request' | 'model_error' | 'not_found';
   message: string;
   usage?: UsageInfo;
+  /** model_error: what went wrong, for the "Details" popover next to `message`. */
+  errorDetail?: AiErrorDetail;
 }
 
 /** SSE events. Each SSE frame is `event: <type>\ndata: <json>\n\n`. */
