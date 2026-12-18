@@ -39,20 +39,26 @@ export interface SmtpConfig {
 }
 
 export function smtpConfigFromEnv(env: NodeJS.ProcessEnv = process.env): SmtpConfig | null {
-  const host = env.SMTP_HOST?.trim();
+  // An empty value (`SMTP_PORT=` copied from .env.example) means "use the default", like unset.
+  const val = (k: string): string | undefined => {
+    const v = env[k]?.trim();
+    return v ? v : undefined;
+  };
+  const host = val('SMTP_HOST');
   if (!host) return null;
-  const from = env.SMTP_FROM?.trim();
+  const from = val('SMTP_FROM');
   if (!from) throw new Error('SMTP_FROM is required when SMTP_HOST is set');
-  const port = Number(env.SMTP_PORT ?? (env.SMTP_SECURE === '1' ? 465 : 587));
+  const secureFlag = val('SMTP_SECURE');
+  const port = Number(val('SMTP_PORT') ?? (secureFlag === '1' ? 465 : 587));
   return {
     host,
     port,
-    secure: env.SMTP_SECURE === '1' || (env.SMTP_SECURE === undefined && port === 465),
-    user: env.SMTP_USER || null,
-    pass: env.SMTP_PASS ?? null,
+    secure: secureFlag === '1' || (secureFlag === undefined && port === 465),
+    user: val('SMTP_USER') ?? null,
+    pass: env.SMTP_PASS ? env.SMTP_PASS : null,
     from,
-    allowInsecure: env.SMTP_ALLOW_INSECURE === '1',
-    timeoutMs: Number(env.SMTP_TIMEOUT_MS ?? 15000),
+    allowInsecure: val('SMTP_ALLOW_INSECURE') === '1',
+    timeoutMs: Number(val('SMTP_TIMEOUT_MS') ?? 15000),
   };
 }
 

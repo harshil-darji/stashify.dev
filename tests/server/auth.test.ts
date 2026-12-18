@@ -717,6 +717,11 @@ describe('SMTP mailer', () => {
     expect(() => smtpConfigFromEnv({ SMTP_HOST: 'mail.example.com' })).toThrow(/SMTP_FROM/);
     expect(smtpConfigFromEnv({ SMTP_HOST: 'h', SMTP_FROM: 'a@b.c' })).toMatchObject({ port: 587, secure: false, user: null });
     expect(smtpConfigFromEnv({ SMTP_HOST: 'h', SMTP_FROM: 'a@b.c', SMTP_PORT: '465' })).toMatchObject({ port: 465, secure: true });
+    // Empty values from a copied .env.example mean the defaults, not port 0 or "not secure".
+    const blank = { SMTP_PORT: '', SMTP_SECURE: '', SMTP_USER: '', SMTP_PASS: '', SMTP_ALLOW_INSECURE: '', SMTP_TIMEOUT_MS: '' };
+    expect(smtpConfigFromEnv({ ...blank, SMTP_HOST: '', SMTP_FROM: '' })).toBeNull();
+    expect(smtpConfigFromEnv({ ...blank, SMTP_HOST: 'h', SMTP_FROM: 'a@b.c' })).toMatchObject({ port: 587, secure: false, user: null, pass: null, timeoutMs: 15000 });
+    expect(smtpConfigFromEnv({ ...blank, SMTP_HOST: 'h', SMTP_FROM: 'a@b.c', SMTP_PORT: '465' })).toMatchObject({ port: 465, secure: true });
   });
 
   it('builds a clean MIME message and refuses header injection', () => {
