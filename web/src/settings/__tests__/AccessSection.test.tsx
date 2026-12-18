@@ -37,6 +37,7 @@ function baseAccess(over: Partial<AccessSettings> = {}): AccessSettings {
       { id: 'u1', email: 'ada@example.com', displayName: 'Ada', role: 'owner', createdAt: NOW - 10 * 86_400_000, hasPassword: true },
       { id: 'u2', email: 'cy@example.com', displayName: null, role: 'member', createdAt: NOW - 1000, hasPassword: false },
     ],
+    signIn: { mode: 'always', stored: 'always', fromEnv: false, ownerHasPassword: true, ownerOtherWayIn: false },
     ...over,
   };
 }

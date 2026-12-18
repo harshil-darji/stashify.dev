@@ -113,6 +113,7 @@ export interface AccessSettings {
   google: GoogleClientState;
   invites: InviteSummary[];
   members: MemberSummary[];
+  signIn: SignInModeState;
 }
 /** Send either or both. confirmNever must be true to switch to 'never'. */
 export interface AccessPatch { signups?: SignupPolicy; signInMode?: SignInMode; confirmNever?: boolean }

@@ -1,5 +1,6 @@
 // OWNER: Slice A (auth server). Owner only: /api/admin/* (requireOwner → 403 owner_only).
-// Sign-up policy, the Google client (secret sealed at rest, never returned), invites, members.
+// Sign-up policy, when to ask for sign-in, the Google client (secret sealed at rest, never
+// returned), invites, members.
 import { Router } from 'express';
 import { currentUser, badRequest, notFound, HttpError, type Ctx } from '../lib/http';
 import { requireOwner } from '../auth/roles';
@@ -8,10 +9,11 @@ import { SIGNUPS_KEY, signupPolicy, storedSignups } from '../auth/accounts';
 import { clearGoogleClient, googleClientState, saveGoogleClient } from '../auth/googleConfig';
 import { createInvite, deleteInvite, listInvites } from '../auth/invites';
 import { setInstanceSetting } from '../settings/instance';
+import { SIGN_IN_MODE_KEY, assertOwnerCanSignIn, ownerRow, signInMode, signInModeFromEnv, signInModeState } from '../auth/autoSignIn';
 import {
   AUTH_ROUTES,
   type AccessPatch, type AccessSettings, type CreateInviteRequest, type CreateInviteResponse,
-  type GoogleClientPut, type MemberSummary, type Role,
+  type GoogleClientPut, type MemberSummary, type Role, SIGN_IN_MODES, type SignInMode,
 } from '../../shared/auth';
 
 function members(ctx: Ctx): MemberSummary[] {
@@ -29,6 +31,7 @@ export function accessSettings(ctx: Ctx): AccessSettings {
     google: googleClientState(ctx),
     invites: listInvites(ctx),
     members: members(ctx),
+    signIn: signInModeState(ctx),
   };
 }
 
@@ -47,9 +50,22 @@ export function adminRouter(ctx: Ctx): Router {
   });
 
   r.patch(AUTH_ROUTES.access, (req, res) => {
-    const { signups } = (req.body ?? {}) as Partial<AccessPatch>;
-    if (signups !== 'open' && signups !== 'invite') throw badRequest("signups must be 'open' or 'invite'.");
-    setInstanceSetting(ctx.db, SIGNUPS_KEY, signups, ctx.now());
+    const { signups, signInMode: mode, confirmNever } = (req.body ?? {}) as Partial<AccessPatch>;
+    if (signups === undefined && mode === undefined) throw badRequest('Send signups or signInMode.');
+    if (signups !== undefined && signups !== 'open' && signups !== 'invite') throw badRequest("signups must be 'open' or 'invite'.");
+    if (mode !== undefined) {
+      if (!(SIGN_IN_MODES as readonly unknown[]).includes(mode)) throw badRequest("signInMode must be 'always', 'home' or 'never'.");
+      if (signInModeFromEnv(ctx)) {
+        throw new HttpError(409, 'sign_in_mode_env', 'When to ask for sign-in is set by SIGN_IN_MODE on the server, so it can’t be changed here.');
+      }
+      if (mode === 'never' && confirmNever !== true) {
+        throw new HttpError(400, 'confirm_required', 'Confirm that anyone who can open this address will be signed in as you.');
+      }
+      const owner = ownerRow(ctx);
+      if (owner) assertOwnerCanSignIn(ctx, mode as SignInMode, owner);
+    }
+    if (signups !== undefined) setInstanceSetting(ctx.db, SIGNUPS_KEY, signups, ctx.now());
+    if (mode !== undefined) setInstanceSetting(ctx.db, SIGN_IN_MODE_KEY, mode, ctx.now());
     res.json(accessSettings(ctx));
   });
 
@@ -66,6 +82,9 @@ export function adminRouter(ctx: Ctx): Router {
 
   r.delete(AUTH_ROUTES.googleClient, (_req, res) => {
     if (ctx.config.google) throw googleEnvError();
+    // Removing Google must not leave a password-less owner with no way back in.
+    const owner = ownerRow(ctx);
+    if (owner) assertOwnerCanSignIn(ctx, signInMode(ctx), owner, { withoutGoogle: true });
     clearGoogleClient(ctx);
     res.json(accessSettings(ctx));
   });
