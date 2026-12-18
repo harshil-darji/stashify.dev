@@ -63,6 +63,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^10.1.0",
+    "emulate": "^0.15.0",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",
     "tsx": "^4.23.16",
