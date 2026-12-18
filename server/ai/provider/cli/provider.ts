@@ -15,6 +15,8 @@ import { cliEntry, cliEnv, looksLikeAuthError, type CliSetup } from './engines';
 import { scrubEnv } from './env';
 import { cliLimiter, type RunLimiter } from './limiter';
 import { flattenMessages } from './prompt';
+import { cliWebSearch } from './search';
+import type { RawResult } from '../../../search/normalize';
 
 export const DEFAULT_CLI_TIMEOUT_MS = 120_000;
 /** The most answer text one turn may produce. */
@@ -75,6 +77,29 @@ export class CliProvider implements AiProvider {
 
   private get label(): string {
     return this.opts.label;
+  }
+
+  /** True when the tool has its own web search that a search turn can use (Claude Code, Codex). */
+  get canSearchWeb(): boolean {
+    return this.opts.adapter.webSearch === true;
+  }
+
+  /**
+   * One separate web search turn (search.ts): only the tool's web search is allowed, and the
+   * answer is raw results for server/search to clean. Throws ProviderError on any failure.
+   */
+  searchWeb(query: string, o: { limit: number; signal?: AbortSignal; timeoutMs?: number }): Promise<RawResult[]> {
+    return cliWebSearch({
+      adapter: this.opts.adapter,
+      label: this.label,
+      query,
+      limit: o.limit,
+      model: this.opts.model,
+      signal: o.signal,
+      timeoutMs: o.timeoutMs ?? this.opts.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS,
+      limiter: this.opts.limiter,
+      env: this.opts.env,
+    });
   }
 
   private fail(message: string, status = 502): ProviderError {

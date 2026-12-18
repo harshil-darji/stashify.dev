@@ -8,3 +8,4 @@ export { scrubEnv, isStashifySecret } from './env';
 export { RunLimiter, cliLimiter } from './limiter';
 export { flattenMessages, CLI_JSON_LINE, CLI_IMAGE_PLACEHOLDER } from './prompt';
 export { detectEngines, type DetectedEngine } from './detect';
+export { cliWebSearch, decideWebSearchOnly, parseWebSearchAnswer, webSearchPrompt, WEB_SEARCH_TOOL_EVENT, CLI_SEARCH_MAX_OUTPUT_BYTES, type CliWebSearchOptions } from './search';
