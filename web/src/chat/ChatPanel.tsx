@@ -12,9 +12,11 @@ import { copyText } from '../threads/actions';
 import { DiagramView } from '../diagrams/DiagramView';
 import { CHAT_QUOTE_EVENT, type ChatQuoteDetail } from '../editor/events';
 import {
-  chatStore, clearChat, dismissMemory, flash, isDrawerPinned, loadChat, pinToMargin, sendChat, setDrawerPinned, stopChat, undoMemory,
-  type StreamingTurn,
+  chatStore, clearChat, decideApproval, dismissMemory, flash, isDrawerPinned, loadChat, pinToMargin, sendChat, setDrawerPinned, stopChat,
+  undoMemory, type StreamingTurn,
 } from './chatStore';
+import { ApprovalCard } from './ApprovalCard';
+import type { ToolApproval } from '../../../shared/connectors';
 import { pickStarters } from './starters';
 import './chat.css';
 
@@ -35,6 +37,15 @@ export function toolLabel(t: ToolResult): string {
     }
     case 'memory_write':
       return 'Saved to About you';
+    case 'connector': {
+      const c = t.connector;
+      if (!c) return 'Used a connected app';
+      const base = `${c.name} · ${c.toolName}`;
+      if (c.status === 'denied') return `${base} · declined`;
+      if (c.status === 'expired') return `${base} · expired`;
+      if (c.status === 'error') return `${base} · failed`;
+      return base;
+    }
     default:
       return 'Looked something up';
   }
@@ -51,13 +62,37 @@ function ToolSteps({ tools }: { tools: ToolResult[] }) {
   );
 }
 
-function AiMessage({ m, flashText }: { m: ChatMessage; flashText?: string }) {
+function Approvals(props: { approvals: ToolApproval[] | undefined; busy: boolean; deciding?: string | null; onDecide?(a: ToolApproval, d: 'approve' | 'deny'): void }) {
+  if (!props.approvals?.length) return null;
   return (
-    <div className="chat-msg is-ai" data-testid="chat-message" data-author="ai">
+    <div className="chat-approvals">
+      {props.approvals.map((a) => (
+        <ApprovalCard
+          key={a.callId}
+          approval={a}
+          busy={props.busy || props.deciding === a.callId || !props.onDecide}
+          onDecide={(d) => props.onDecide?.(a, d)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function AiMessage({ m, flashText, busy, resuming, deciding, onDecide }: {
+  m: ChatMessage;
+  flashText?: string;
+  busy: boolean;
+  resuming: boolean;
+  deciding: string | null;
+  onDecide(a: ToolApproval, d: 'approve' | 'deny'): void;
+}) {
+  return (
+    <div className={`chat-msg is-ai${resuming ? ' is-streaming' : ''}`} data-testid="chat-message" data-author="ai" data-streaming={resuming ? 'true' : undefined}>
       <ToolSteps tools={m.toolResults} />
-      <AiText text={m.text} sources={m.sources} />
+      <AiText text={m.text} sources={m.sources} streaming={resuming || undefined} />
       {m.svg && <DiagramView svg={m.svg} />}
       <SourcesList sources={m.sources} />
+      <Approvals approvals={m.approvals} busy={busy} deciding={deciding} onDecide={onDecide} />
       <div className="chat-msg-actions">
         <button
           type="button"
@@ -92,6 +127,7 @@ function StreamingMessage({ turn }: { turn: StreamingTurn }) {
       <ToolSteps tools={turn.tools} />
       {turn.text ? <AiText text={turn.text} sources={turn.sources.length ? turn.sources : NO_SOURCES} streaming /> : <p className="chat-thinking">Thinking…</p>}
       <SourcesList sources={turn.sources} />
+      <Approvals approvals={turn.approvals} busy />
     </div>
   );
 }
@@ -157,7 +193,7 @@ export function ChatPanel({ noteId, onClose }: { noteId: string; onClose(): void
 
   const webAvailable = ai ? ai.webSearch : true;
   const aiOff = !!ai && !ai.enabled;
-  const busy = !!state.streaming;
+  const busy = !!state.streaming || !!state.resumingId;
   const empty = state.status !== 'loading' && state.messages.length === 0 && !busy;
   const starters = pickStarters(noteId, seed);
 
@@ -251,7 +287,17 @@ export function ChatPanel({ noteId, onClose }: { noteId: string; onClose(): void
           </div>
         )}
         {state.messages.map((m) =>
-          m.author === 'user' ? <UserMessage key={m.id} m={m} /> : <AiMessage key={m.id} m={m} flashText={state.flash[m.id]} />,
+          m.author === 'user' ? <UserMessage key={m.id} m={m} /> : (
+            <AiMessage
+              key={m.id}
+              m={m}
+              flashText={state.flash[m.id]}
+              busy={busy}
+              resuming={state.resumingId === m.id}
+              deciding={state.deciding}
+              onDecide={(a, d) => { stick.current = true; void decideApproval(noteId, a, d); }}
+            />
+          ),
         )}
         {state.streaming && <StreamingMessage turn={state.streaming} />}
       </div>
