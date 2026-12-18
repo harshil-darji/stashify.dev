@@ -10,6 +10,8 @@ import { CliProvider } from '../../server/ai/provider/cli';
 import { MockProvider } from '../../server/ai/provider/mock';
 import { cliEngineFor, updateAiEngine, AI_ENGINE_KEY } from '../../server/settings/aiEngine';
 import { readPrefsRaw } from '../../server/settings/prefs';
+import { deleteInstanceSetting, setInstanceSetting } from '../../server/settings/instance';
+import { SIGN_IN_MODE_KEY } from '../../server/auth/autoSignIn';
 import { AI_ENGINE_ROUTES, type AiEngineState, type AiEngineTestResponse } from '../../shared/aiEngine';
 import { ROUTES } from '../../shared/api';
 import type { AiStatus } from '../../shared/types';
@@ -122,6 +124,20 @@ describe('getProvider', () => {
     expect(() => updateAiEngine(t.ctx, member.userId, { engine: 'claude_cli' })).toThrow(/Only the owner/);
     const status = await member.get<AiStatus>(ROUTES.aiStatus);
     expect(status.body.provider).toBe('mock');
+  });
+
+  it('stays off while sign-in is set to never, since anyone with the address acts as the owner', async () => {
+    await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'claude_cli' });
+    expect(getProvider(t.ctx, owner.userId)).toBeInstanceOf(CliProvider);
+    setInstanceSetting(t.ctx.db, SIGN_IN_MODE_KEY, 'never', Date.now());
+    try {
+      expect(cliEngineFor(t.ctx, owner.userId)).toBeNull();
+      expect(getProvider(t.ctx, owner.userId)).toBeInstanceOf(MockProvider);
+      expect((await owner.get<AiEngineState>(AI_ENGINE_ROUTES.engine)).body.cliPaused).toBe(true);
+    } finally {
+      deleteInstanceSetting(t.ctx.db, SIGN_IN_MODE_KEY);
+    }
+    expect((await owner.get<AiEngineState>(AI_ENGINE_ROUTES.engine)).body.cliPaused).toBe(false);
   });
 
   it("'server' is today's behaviour", async () => {
