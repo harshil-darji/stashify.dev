@@ -26,7 +26,7 @@ You write. It reads along. When a sentence deserves a second look, a short note 
 
 ## What it does
 
-- **Margin notes, not chatter.** A pause in your typing, a dotted underline, one question in the margin. Reply, resolve, dismiss or pin it.
+- **Margin notes, not chatter.** A pause in your typing, a dotted underline, one question in the margin. Reply, resolve, dismiss or pin it, or clear them all in one click when it gets noisy.
 - **Your words stay yours.** It won't write your work for you. Flip on **Co-writer** for a note when you do want drafts.
 - **Ask it anything about the note.** A side chat that knows the whole note, the web (with sources) and your other notes if you let it.
 - **Steer it.** Give a note a goal ("quiz me, don't give answers") or pick a reviewer persona: skeptic, editor, tutor, or your own.
