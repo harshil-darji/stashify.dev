@@ -11,6 +11,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
+import { cliToolsEnv } from './cliTools';
 
 export interface AppServer {
   baseURL: string;
@@ -44,9 +45,13 @@ async function waitForHealth(url: string, ms: number, child: ChildProcess): Prom
   throw new Error(`server did not become healthy: ${url}`);
 }
 
-/** Environment every e2e server gets (callers may override any key). */
+/**
+ * Environment every e2e server gets (callers may override any key). The command-line AI tools
+ * all point at nothing, so no run ever reaches a real, signed-in tool on this machine.
+ */
 export function e2eServerEnv(port: number, dataDir: string, baseURL: string): Record<string, string> {
   return {
+    ...cliToolsEnv([]),
     NODE_ENV: 'production',
     PORT: String(port),
     DATA_DIR: dataDir,

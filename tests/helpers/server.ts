@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { loadConfig, type Config } from '../../server/config';
+import { CLI_ADAPTER_IDS, binEnvName } from '../../server/ai/provider/cli/engines';
 import { createApp } from '../../server/app';
 import type { Ctx } from '../../server/lib/http';
 
@@ -62,6 +63,9 @@ function client(url: string, cookie: string, userId: string): TestClient {
 export async function startTestServer(env: Record<string, string> = {}): Promise<TestServer> {
   const dir = mkdtempSync(join(tmpdir(), 'nb-test-'));
   const config = loadConfig({
+    // The command-line AI tools point at nothing unless a test says otherwise, so no test ever
+    // reaches a real, signed-in tool on this machine.
+    ...Object.fromEntries(CLI_ADAPTER_IDS.filter((id) => id !== 'acp').map((id) => [binEnvName(id), join(dir, `no-such-${id}`)])),
     NODE_ENV: 'test',
     AI_PROVIDER: 'mock',
     SEARCH_PROVIDER: 'mock',
