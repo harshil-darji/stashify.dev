@@ -446,6 +446,10 @@
 .ed-linkpop-form { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ed-linkpop-input { width: min(300px, 60vw); }
 .ed-linkpop-error { flex-basis: 100%; margin: 2px 4px 0; font-size: var(--ui-small, 12px); color: var(--danger, var(--ink-rust)); }
+/* Fingers need bigger targets than a pointer: the popover is how a phone opens a link. */
+@media (pointer: coarse) {
+  .ed-linkpop .ed-tb-btn { min-width: 44px; height: 44px; }
+}
 
 /* ---------- slash menu ---------- */
 .ed-slash {
