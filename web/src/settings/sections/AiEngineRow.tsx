@@ -139,11 +139,13 @@ function CliCard(props: {
 
 /** A tool the server didn't find: its name and how to sign in once it is installed. */
 function MissingTool({ info }: { info: CliEngineInfo }) {
+  // No command at all: a tool that is set up by name (the custom ACP agent).
+  const found = info.command ? `Not found on this server (looked for ${info.command})` : (info.problem ?? 'Not set up on this server');
   return (
     <li className="aie-missing-item" data-testid={`ai-engine-card-${info.id}`}>
       <span className="aie-name">{info.label}</span>
-      <span className="aie-found" data-testid={`ai-engine-found-${info.id}`}>Not found on this server{info.command ? ` (looked for ${info.command})` : ''}</span>
-      <span className="aie-signin">Once installed: {info.signIn}</span>
+      <span className="aie-found" data-testid={`ai-engine-found-${info.id}`}>{found}</span>
+      <span className="aie-signin">{info.command ? 'Once installed' : 'Once set up'}: {info.signIn}</span>
     </li>
   );
 }

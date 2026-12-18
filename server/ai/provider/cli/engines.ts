@@ -8,6 +8,11 @@ import { scrubEnv } from './env';
 /** The adapter ids, in the order the settings row lists them. */
 export const CLI_ADAPTER_IDS: readonly string[] = harnessEntries({ env: {} }).map((e) => e.id);
 
+/** The command each adapter looks for when no *_BIN overrides it ('' for the custom ACP agent). */
+export const CLI_DEFAULT_COMMANDS: Readonly<Record<string, string>> = Object.fromEntries(
+  harnessEntries({ env: {} }).map((e) => [e.id, e.bin]),
+);
+
 /** The custom ACP agent is configured by ACP_COMMAND / ACP_ARGS / ACP_NAME, not a *_BIN. */
 const ACP_KEYS = ['ACP_COMMAND', 'ACP_ARGS', 'ACP_NAME'] as const;
 

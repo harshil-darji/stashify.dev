@@ -29,13 +29,15 @@ function clean(s: string | null | undefined, max: number): string | null {
   return t ? t.slice(0, max) : null;
 }
 
-function describe(found: Harness | null): Omit<DetectedEngine, 'id' | 'label' | 'command' | 'signIn'> {
+function describe(found: Harness | null, configured: boolean): Omit<DetectedEngine, 'id' | 'label' | 'command' | 'signIn'> {
   if (!found) return { installed: false, version: null, signedIn: null, problem: null, models: [] };
   return {
     installed: found.installed,
     version: clean(found.version, 80),
     signedIn: found.installed ? found.signedIn : null,
-    problem: found.installed && found.problem ? sanitizeDetail(found.problem) : null,
+    // A missing tool needs no "is not installed" line; one with no command set (the custom ACP
+    // agent) says how to set it up.
+    problem: (found.installed || !configured) && found.problem ? sanitizeDetail(found.problem) : null,
     models: found.installed
       ? found.models.slice(0, MAX_MODELS).map((m) => ({ id: clean(m.id, 120) ?? '', label: clean(m.label, 120) ?? m.id })).filter((m) => m.id)
       : [],
@@ -57,7 +59,7 @@ export async function detectEngines(setup: CliSetup = {}): Promise<DetectedEngin
         label: entry.name,
         command: entry.bin.split(/[\\/]/).pop() || entry.bin,
         signIn: entry.signIn,
-        ...describe(found),
+        ...describe(found, Boolean(entry.bin)),
       };
     }),
   );

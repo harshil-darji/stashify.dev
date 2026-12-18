@@ -327,7 +327,8 @@ describe('detection', () => {
     expect(byId['cli:codex']).toMatchObject({ installed: true, signedIn: true });
     expect(byId['cli:grok']).toMatchObject({ label: 'Grok', command: 'no-such-grok', installed: false, version: null, signedIn: null, models: [] });
     expect(byId['cli:grok'].signIn).toMatch(/grok login/);
-    expect(byId['cli:acp']).toMatchObject({ installed: false, problem: null });
+    expect(byId['cli:acp']).toMatchObject({ installed: false, command: '', problem: 'Set ACP_COMMAND and ACP_ARGS to configure a custom ACP agent.' });
+    expect(byId['cli:gemini'].problem).toBeNull();
     expect(JSON.parse(readFileSync(join(dir, 'env.json'), 'utf8')).secrets).toEqual([]);
   });
 
