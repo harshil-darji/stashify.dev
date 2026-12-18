@@ -112,7 +112,7 @@ describe('PersonasSection', () => {
     render(<PersonasSection />);
     const row = await rowFor('Close reader');
     expect(within(row).getByText('Built-in')).toBeTruthy();
-    expect(within(row).queryByRole('button', { name: /^Edit$/ })).toBeNull();
+    expect(within(row).queryByRole('button', { name: /^Edit\b/ })).toBeNull();
     expect(within(row).queryByRole('button', { name: /Archive/ })).toBeNull();
     expect(within(row).getByRole('button', { name: 'Duplicate Close reader' })).toBeTruthy();
     expect(within(row).getByRole('button', { name: 'History of Close reader' })).toBeTruthy();
@@ -166,7 +166,7 @@ describe('PersonasSection', () => {
     await user.click(screen.getByTestId('persona-save'));
     const row = await rowFor('Draft one');
 
-    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    await user.click(within(row).getByRole('button', { name: 'Edit Draft one' }));
     const name = screen.getByLabelText('Name');
     await user.clear(name);
     await user.type(name, 'Draft two');

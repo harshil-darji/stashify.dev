@@ -29,7 +29,7 @@ test('create a reviewer in Settings, then pick it on a note', async ({ page, sig
 
   // Edit makes version 2 and keeps version 1 in the history.
   const row = section.getByTestId('persona-row').filter({ hasText: name });
-  await row.getByRole('button', { name: 'Edit' }).click();
+  await row.getByRole('button', { name: `Edit ${name}` }).click();
   await page.getByTestId('persona-tagline').fill('Looks for loose ends, gently.');
   await page.getByTestId('persona-save').click();
   await expect(page.getByRole('status').filter({ hasText: 'version 2' })).toBeVisible();

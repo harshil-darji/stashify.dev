@@ -130,7 +130,7 @@ export function PersonasSection() {
       </div>
       <div className="set-persona-rowactions" role="group" aria-label={`Actions for ${p.current.name}`}>
         {!p.builtin && !p.archived && (
-          <button type="button" className="set-persona-btn" onClick={() => { setStatus(null); setView({ kind: 'edit', id: p.id }); }}>
+          <button type="button" className="set-persona-btn" onClick={() => { setStatus(null); setView({ kind: 'edit', id: p.id }); }} aria-label={`Edit ${p.current.name}`}>
             Edit
           </button>
         )}
