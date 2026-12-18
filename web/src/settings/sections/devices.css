@@ -1,6 +1,7 @@
 /* OWNER: Slice D. Settings > Sign-in & devices and People & access.
    Tokens only (styles/tokens.css); classes prefixed .sd-. Builds on settings.css (.set-*). */
 .sd-block { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sd-block p { margin: 0; }
 
 .sd-check {
   display: inline-flex;
