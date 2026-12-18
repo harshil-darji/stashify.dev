@@ -1,0 +1,164 @@
+/* "Details" link and popover for AI failures (ErrorDetails.tsx). Tokens only, so it follows the
+   light and dark themes like the header menus. */
+.errd {
+  display: inline;
+}
+.errd-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--graphite);
+  font: 500 var(--ui-small) / 1.4 var(--font-user);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+.errd-link svg {
+  flex: none;
+  position: relative;
+  top: 1px;
+}
+.errd-link:hover,
+.errd-link[aria-expanded='true'] {
+  color: var(--ink);
+}
+.errd-link:focus-visible,
+.errd-close:focus-visible,
+.errd-copy:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 2px;
+}
+
+.errd-pop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-popover);
+  width: max-content;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 10px 12px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: var(--ui-small) / 1.45 var(--font-user);
+  text-align: left;
+  white-space: normal;
+  visibility: hidden;
+}
+.errd-pop[data-placed] {
+  visibility: visible;
+  animation: errd-in 160ms var(--ease);
+}
+.errd-pop:focus {
+  outline: none;
+}
+.errd-pop:focus-visible {
+  outline: 2px solid var(--anchor);
+  outline-offset: 2px;
+}
+@keyframes errd-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+.errd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.errd-title {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 600;
+  font-size: var(--ui-size);
+}
+.errd-close {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+.errd-close:hover {
+  background: var(--paper-sunk);
+  color: var(--ink);
+}
+
+.errd-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  row-gap: 3px;
+  margin: 0;
+}
+.errd-fields dt {
+  color: var(--faint);
+}
+.errd-fields dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.errd-hint {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--paper-sunk);
+  color: var(--graphite);
+}
+.errd-hint-label {
+  color: var(--ink);
+  font-weight: 600;
+}
+.errd-debug {
+  max-height: 120px;
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--graphite);
+  font: 11px / 1.45 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.errd-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.errd-copy {
+  padding: 4px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--pill);
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 var(--ui-small) / 1.4 var(--font-user);
+  cursor: pointer;
+}
+.errd-copy:hover {
+  background: var(--paper-sunk);
+}
+.errd-copied {
+  color: var(--anchor-ink);
+}
