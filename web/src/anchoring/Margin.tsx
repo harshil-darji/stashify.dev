@@ -27,6 +27,7 @@ import { ThreadCard } from '../threads/ThreadCard';
 import { setThoughtStatus } from '../threads/actions';
 import type { Thought } from '../../../shared/types';
 import { anchorStore, requestMeasure } from './anchorStore';
+import { isVisibleThought } from './compute';
 import {
   MARGIN_GUTTER,
   assignSides,
@@ -528,8 +529,9 @@ export function MarginFooter() {
   const [open, setOpen] = useState(false);
   const detached = useMemo(() => {
     const set = new Set(detachedIds);
-    return thoughts.filter((t) => set.has(t.id));
-  }, [detachedIds, thoughts]);
+    // A note dismissed a moment ago stays in the last anchoring pass until the next one runs.
+    return thoughts.filter((t) => set.has(t.id) && isVisibleThought(t, showResolved));
+  }, [detachedIds, thoughts, showResolved]);
   const resolvedCount = useMemo(() => thoughts.filter((t) => t.status === 'resolved' && !t.pinned).length, [thoughts]);
 
   useEffect(() => {

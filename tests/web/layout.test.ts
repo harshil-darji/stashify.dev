@@ -640,6 +640,16 @@ describe('Margin', () => {
     expect(anchorStore.get().showResolved).toBe(true);
   });
 
+  it('margin bar: a lost note just dismissed stops counting before the next anchoring pass', () => {
+    mount();
+    const gone = thought('Gone.', { status: 'dismissed' });
+    const lost = thought('Lost.');
+    act(() => noteSession.patch({ thoughts: [gone, lost], detached: [gone.id, lost.id] }));
+    expect(document.body.querySelector('[data-testid="margin-lost-toggle"]')!.textContent).toBe('1 note lost its sentence');
+    act(() => noteSession.patch({ thoughts: [gone, { ...lost, status: 'dismissed' }] }));
+    expect(document.body.querySelector('[data-testid="margin-lost-toggle"]')).toBeNull();
+  });
+
   it('margin bar: on narrow screens it sits in the corner', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 412 });
     try {
