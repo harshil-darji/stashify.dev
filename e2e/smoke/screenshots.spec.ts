@@ -249,6 +249,41 @@ test.describe('screenshots: sign-in and devices', () => {
   });
 });
 
+// Settings › Profile › AI engine, with a fake command-line tool standing in for Claude Code and
+// Codex (tests/fixtures/fake-ai-cli.mjs) and Grok CLI missing. Made-up owner and versions.
+test.describe('screenshots: AI engine', () => {
+  test('owner picks their own command-line tool', async ({ browser }) => {
+    const fake = join(process.cwd(), 'tests', 'fixtures', 'fake-ai-cli.mjs');
+    const srv = await startAppServer({
+      CLAUDE_BIN: fake,
+      CODEX_BIN: fake,
+      GROK_BIN: join(process.cwd(), 'tests', 'fixtures', 'no-such-grok'),
+      FAKE_CLI_VERSION: '1.0.0',
+    });
+    const ctx = await browser.newContext({ baseURL: srv.baseURL, reducedMotion: 'reduce', colorScheme: 'light' });
+    try {
+      const page = await ctx.newPage();
+      await page.request.post(ROUTES.auth.devLogin, { data: { email: 'mara.quill@example.com', name: 'Mara Quill' } });
+      await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
+      await page.goto(PAGES.settings('profile'));
+      await expect(page.getByTestId('ai-engine')).toBeVisible();
+      await page.getByTestId('ai-engine-model-claude_cli').fill('sonnet');
+      await page.getByTestId('ai-engine-test-claude_cli').click();
+      await expect(page.getByTestId('ai-engine-result-claude_cli')).toContainText('OK.');
+      await page.getByTestId('ai-engine-claude_cli').click();
+      await expect(page.getByTestId('ai-engine-claude_cli')).toBeChecked();
+      // The test's timing varies run to run; show a steady figure in the picture.
+      await page.getByTestId('ai-engine-result-claude_cli').evaluate((el) => { el.textContent = 'OK. It answered “OK” in 2.4 s.'; });
+      await roomySettings(page, 1400);
+      await page.locator('[data-setting="aiEngine"]').scrollIntoViewIfNeeded();
+      await shotOf(page, '[data-setting="aiEngine"]', 'settings-ai-engine');
+    } finally {
+      await ctx.close();
+      await srv.stop();
+    }
+  });
+});
+
 // Connect apps with a fake app (tests/helpers/fakeMcp.ts) listed in the catalog.
 appTest.describe('screenshots: connect apps', () => {
   appTest.beforeEach(async ({ page }) => {
