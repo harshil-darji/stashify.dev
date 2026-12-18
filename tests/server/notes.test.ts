@@ -259,6 +259,10 @@ describe('notes and folders API', () => {
     expect(p.body.note).toMatchObject({ readMode: 'ask', goal: 'Quiz me', webEnabled: true, voiceEnabled: true });
     expect((await alice.patch(`/api/notes/${id}`, { readMode: 'loud' })).status).toBe(400);
     expect((await alice.patch(`/api/notes/${id}`, { webEnabled: 'yes' })).status).toBe(400);
+    expect(body.note.cowriter).toBe(false);
+    expect((await alice.patch(`/api/notes/${id}`, { cowriter: true })).body.note.cowriter).toBe(true);
+    expect((await alice.get<NoteWithState>(`/api/notes/${id}`)).body.note.cowriter).toBe(true);
+    expect((await alice.patch(`/api/notes/${id}`, { cowriter: 'on' })).status).toBe(400);
     expect((await alice.patch(`/api/notes/${id}`, { goal: 'x'.repeat(5000) })).status).toBe(400);
     expect((await alice.patch(`/api/notes/${id}`, { personaId: 'not-a-persona-id' })).status).toBe(404);
     const bobFolder = await bob.post('/api/folders', { name: 'Bob only' });
@@ -288,7 +292,7 @@ describe('notes and folders API', () => {
 
   it('duplicates content and meta, not threads', async () => {
     const { body } = await alice.post<NoteWithState>('/api/notes', { title: 'Original', markdown: '- [x] keep me\n\n```py\nprint(1)\n```' });
-    await alice.patch(`/api/notes/${body.note.id}`, { goal: 'Be brief', readMode: 'ask' });
+    await alice.patch(`/api/notes/${body.note.id}`, { goal: 'Be brief', readMode: 'ask', cowriter: true });
     t.ctx.db.prepare(
       `INSERT INTO thoughts (id, user_id, note_id, kind, origin, quote, created_at, updated_at) VALUES ('th-dup-1', ?, ?, 'question', 'read', 'keep me', 1, 1)`,
     ).run(alice.userId, body.note.id);
@@ -296,7 +300,7 @@ describe('notes and folders API', () => {
     expect(d.status).toBe(200);
     expect(d.body.note.id).not.toBe(body.note.id);
     expect(d.body.note.title).toBe('Original (copy)');
-    expect(d.body.note).toMatchObject({ goal: 'Be brief', readMode: 'ask' });
+    expect(d.body.note).toMatchObject({ goal: 'Be brief', readMode: 'ask', cowriter: true });
     const text = await alice.get(`/api/notes/${d.body.note.id}/text`);
     expect(text.body.text).toBe('keep me\n\nprint(1)');
     const th = t.ctx.db.prepare('SELECT COUNT(*) AS c FROM thoughts WHERE note_id = ?').get(d.body.note.id) as { c: number };

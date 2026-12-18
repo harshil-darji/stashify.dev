@@ -69,6 +69,7 @@ function meta(over: Partial<NoteMeta> = {}): NoteMeta {
     personaId: null,
     webEnabled: false,
     voiceEnabled: false,
+    cowriter: false,
     isWelcome: false,
     revision: 1,
     createdAt: 1,

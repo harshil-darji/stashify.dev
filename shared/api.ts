@@ -87,6 +87,7 @@ export interface NotePatch {
   personaId?: ID | null;
   webEnabled?: boolean;
   voiceEnabled?: boolean;
+  cowriter?: boolean;
 }
 export interface NoteResponse { note: NoteMeta }
 

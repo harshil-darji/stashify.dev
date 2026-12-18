@@ -7,7 +7,7 @@ import type { Block, NoteMeta } from '../../shared/types';
 export interface NoteRow {
   id: string; user_id: string; folder_id: string | null; title: string; ydoc: Uint8Array | null;
   body_text: string; blocks_json: string; revision: number; read_mode: 'auto' | 'ask'; goal: string;
-  persona_id: string | null; web_enabled: number; voice_enabled: number; is_welcome: number;
+  persona_id: string | null; web_enabled: number; voice_enabled: number; cowriter: number; is_welcome: number;
   created_at: number; updated_at: number; deleted_at: number | null;
 }
 
@@ -15,6 +15,7 @@ export function rowToNoteMeta(r: NoteRow): NoteMeta {
   return {
     id: r.id, folderId: r.folder_id, title: r.title, readMode: r.read_mode, goal: r.goal,
     personaId: r.persona_id, webEnabled: bool(r.web_enabled), voiceEnabled: bool(r.voice_enabled),
+    cowriter: bool(r.cowriter),
     isWelcome: bool(r.is_welcome), revision: r.revision, createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }

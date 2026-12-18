@@ -42,7 +42,7 @@ export function offlineMeta(noteId: string, prefs: Prefs): NoteMeta {
   const now = Date.now();
   return {
     id: noteId, folderId: null, title: '', readMode: prefs.defaultMode, goal: '', personaId: null,
-    webEnabled: prefs.webDefault, voiceEnabled: false, isWelcome: false, revision: 0, createdAt: now, updatedAt: now,
+    webEnabled: prefs.webDefault, voiceEnabled: false, cowriter: false, isWelcome: false, revision: 0, createdAt: now, updatedAt: now,
   };
 }
 

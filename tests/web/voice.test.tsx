@@ -103,7 +103,7 @@ function installSynth(present = true) {
 
 const meta = (o: Partial<NoteMeta> = {}): NoteMeta => ({
   id: 'n1', folderId: null, title: 'T', readMode: 'auto', goal: '', personaId: null, webEnabled: false,
-  voiceEnabled: true, isWelcome: false, revision: 1, createdAt: 0, updatedAt: 0, ...o,
+  voiceEnabled: true, cowriter: false, isWelcome: false, revision: 1, createdAt: 0, updatedAt: 0, ...o,
 });
 
 const thought = (id: string, o: Partial<Thought> = {}, text = 'Is that really visible from the Moon?'): Thought => ({

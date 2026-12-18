@@ -83,6 +83,8 @@ export interface NoteMeta {
   personaId: ID | null;
   webEnabled: boolean;
   voiceEnabled: boolean;
+  /** Co-writer mode: the AI may draft, rewrite and expand text in this note. Off by default. */
+  cowriter: boolean;
   isWelcome: boolean;
   /** Bumped on every server-side merge of a Yjs update. */
   revision: number;

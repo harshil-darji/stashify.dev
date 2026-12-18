@@ -48,7 +48,7 @@ const DULL = 'I walked to the shop and bought some bread for later.';
 function meta(p: Partial<NoteMeta> = {}): NoteMeta {
   return {
     id: 'n1', folderId: null, title: 'Draft', readMode: 'auto', goal: '', personaId: null, webEnabled: false,
-    voiceEnabled: false, isWelcome: false, revision: 1, createdAt: 0, updatedAt: 0, ...p,
+    voiceEnabled: false, cowriter: false, isWelcome: false, revision: 1, createdAt: 0, updatedAt: 0, ...p,
   };
 }
 

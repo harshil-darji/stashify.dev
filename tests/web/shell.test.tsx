@@ -103,7 +103,7 @@ import { AI_CALL_NAME } from '../../shared/brand';
 
 const meta = (id: string, over: Partial<NoteMeta> = {}): NoteMeta => ({
   id, folderId: null, title: 'A note', readMode: 'auto', goal: '', personaId: null, webEnabled: false,
-  voiceEnabled: false, isWelcome: false, revision: 1, createdAt: 1, updatedAt: 1, ...over,
+  voiceEnabled: false, cowriter: false, isWelcome: false, revision: 1, createdAt: 1, updatedAt: 1, ...over,
 });
 const thought = (id: string, noteId: string): Thought => ({
   id, noteId, kind: 'question', status: 'open', pinned: false, origin: 'read', quote: 'q', blockId: null,

@@ -28,6 +28,7 @@ export interface CreateNoteInput {
   personaId?: string | null;
   webEnabled?: boolean;
   voiceEnabled?: boolean;
+  cowriter?: boolean;
 }
 
 /**
@@ -87,11 +88,11 @@ export function createNote(ctx: Ctx, userId: string, input: CreateNoteInput): No
   const storedTitle = cleanTitle(derived.title);
   ctx.db.prepare(
     `INSERT INTO notes (id, user_id, folder_id, title, ydoc, body_text, blocks_json, revision, read_mode, goal,
-       persona_id, web_enabled, voice_enabled, is_welcome, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       persona_id, web_enabled, voice_enabled, cowriter, is_welcome, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id, userId, folderId, storedTitle, state, derived.text, JSON.stringify(derived.blocks), readMode, goal,
-    input.personaId ?? null, webEnabled ? 1 : 0, input.voiceEnabled ? 1 : 0, input.isWelcome ? 1 : 0, now, now,
+    input.personaId ?? null, webEnabled ? 1 : 0, input.voiceEnabled ? 1 : 0, input.cowriter ? 1 : 0, input.isWelcome ? 1 : 0, now, now,
   );
   indexNote(ctx, id, userId, storedTitle, derived.text);
   return ctx.db.prepare('SELECT * FROM notes WHERE id = ?').get(id) as unknown as NoteRow;

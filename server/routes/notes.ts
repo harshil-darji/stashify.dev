@@ -162,7 +162,7 @@ export function notesRouter(ctx: Ctx): Router {
       else if (typeof b.personaId === 'string' && personaUsable(ctx, user.id, b.personaId)) { sets.push('persona_id = ?'); args.push(b.personaId); }
       else throw notFound('Persona not found.');
     }
-    for (const [key, col] of [['webEnabled', 'web_enabled'], ['voiceEnabled', 'voice_enabled']] as const) {
+    for (const [key, col] of [['webEnabled', 'web_enabled'], ['voiceEnabled', 'voice_enabled'], ['cowriter', 'cowriter']] as const) {
       if (key in b) {
         if (typeof b[key] !== 'boolean') throw badRequest(`${key} must be true or false.`);
         sets.push(`${col} = ?`); args.push(b[key] ? 1 : 0);
@@ -222,6 +222,7 @@ export function notesRouter(ctx: Ctx): Router {
       personaId: src.persona_id,
       webEnabled: src.web_enabled === 1,
       voiceEnabled: src.voice_enabled === 1,
+      cowriter: src.cowriter === 1,
     });
     res.json(withState(ctx, row));
   }));
