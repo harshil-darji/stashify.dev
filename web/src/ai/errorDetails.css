@@ -52,10 +52,11 @@
   font: var(--ui-small) / 1.45 var(--font-user);
   text-align: left;
   white-space: normal;
-  visibility: hidden;
+  /* Transparent (not hidden, so it can take focus at once) until it has been placed. */
+  opacity: 0;
 }
 .errd-pop[data-placed] {
-  visibility: visible;
+  opacity: 1;
   animation: errd-in 160ms var(--ease);
 }
 .errd-pop:focus {
