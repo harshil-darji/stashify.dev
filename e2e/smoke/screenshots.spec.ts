@@ -73,7 +73,10 @@ test.describe('screenshots', () => {
     await expect(thread.locator(sel.aiText)).toHaveCount(2, { timeout: 10_000 });
     await shot(page, 'note-thread-reply');
 
-    await askChat(page, 'Can you find the error in this note?');
+    const answer = await askChat(page, 'Can you find the error in this note?');
+    // Wait for the whole answer, not the "Thinking…" placeholder.
+    await expect(page.locator(sel.chatPanel).getByRole('button', { name: /^stop/i })).toBeHidden({ timeout: 15_000 });
+    await expect(answer).not.toHaveText(/^\s*Thinking/i);
     await shot(page, 'side-chat');
   });
 
