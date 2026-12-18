@@ -2,12 +2,17 @@
 // Sessions: 32-byte random token in an httpOnly SameSite=Lax cookie; the DB keeps sha256(token).
 // They last `sessionDays` and slide: at most once an hour a request refreshes last_seen_at,
 // pushes expires_at forward and re-issues the cookie (when the caller has the response).
+// Each session is also a device (migration 002): a public device_id, a name and the sign-in method.
 import type { Request, Response } from 'express';
 import type { Ctx } from '../lib/http';
+import { randomBytes } from 'node:crypto';
 import { randomToken, sha256 } from '../lib/ids';
 import { readCookie, setCookie, clearCookie } from '../lib/cookies';
 import { SESSION_COOKIE } from '../../shared/brand';
 import { getUser, type UserRow } from './users';
+import { describeUserAgent } from './devices';
+import { INVITE_KEEP_MS } from './invites';
+import type { SignInMethod } from '../../shared/auth';
 
 /** How often a sliding session is refreshed (ms). */
 export const SESSION_TOUCH_MS = 3600_000;
@@ -15,12 +20,13 @@ export const SESSION_TOUCH_MS = 3600_000;
 const lifetimeMs = (ctx: Ctx): number => ctx.config.sessionDays * 86400_000;
 const secure = (ctx: Ctx): boolean => ctx.config.publicUrl.startsWith('https://');
 
-export function createSession(ctx: Ctx, userId: string, userAgent?: string): string {
+export function createSession(ctx: Ctx, userId: string, userAgent?: string, method?: SignInMethod): string {
   const token = randomToken(32);
   const now = ctx.now();
+  const ua = userAgent ? userAgent.slice(0, 300) : null;
   ctx.db.prepare(
-    'INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at, user_agent) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(sha256(token), userId, now, now + lifetimeMs(ctx), now, userAgent ? userAgent.slice(0, 300) : null);
+    'INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at, user_agent, device_id, device_name, method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(sha256(token), userId, now, now + lifetimeMs(ctx), now, ua, randomBytes(12).toString('hex'), describeUserAgent(ua), method ?? null);
   return token;
 }
 
@@ -32,10 +38,10 @@ function setSessionCookie(ctx: Ctx, res: Response, token: string): void {
  * Create a session and set the httpOnly cookie. Any session the request already carried is
  * deleted first, so a sign-in never reuses a token that existed before it (no fixation).
  */
-export function startSession(ctx: Ctx, req: Request, res: Response, userId: string): void {
+export function startSession(ctx: Ctx, req: Request, res: Response, userId: string, method?: SignInMethod): void {
   const old = readCookie(req, SESSION_COOKIE);
   if (old) ctx.db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(sha256(old));
-  const token = createSession(ctx, userId, req.headers['user-agent']);
+  const token = createSession(ctx, userId, req.headers['user-agent'], method);
   setSessionCookie(ctx, res, token);
 }
 
@@ -88,16 +94,29 @@ export function userFromRequestSliding(ctx: Ctx, req: Request, res: Response): U
   return s.row;
 }
 
+/** sha256 of the request's session token (the sessions primary key), or null without a cookie. */
+export function currentSessionHash(req: Request): string | null {
+  const token = readCookie(req, SESSION_COOKIE);
+  return token && token.length <= 200 ? sha256(token) : null;
+}
+
+/** Clear the session cookie without touching the database (the session row is already gone). */
+export function clearSessionCookie(ctx: Ctx, res: Response): void {
+  clearCookie(res, SESSION_COOKIE, secure(ctx));
+}
+
 /** Clear a cookie that no longer maps to a live session. */
 export function clearStaleCookie(ctx: Ctx, req: Request, res: Response): void {
   if (readCookie(req, SESSION_COOKIE)) clearCookie(res, SESSION_COOKIE, secure(ctx));
 }
 
-/** Delete expired sessions, magic links and OAuth states. Cheap; called opportunistically. */
+/** Delete expired sessions, magic links, OAuth states, pairing codes and old invites. Cheap; called opportunistically. */
 export function sweepExpired(ctx: Ctx): void {
   const now = ctx.now();
   ctx.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
   // Keep used/expired magic links for a day so a reused link still reads as "used", not "unknown".
   ctx.db.prepare('DELETE FROM magic_links WHERE expires_at <= ?').run(now - 86400_000);
   ctx.db.prepare('DELETE FROM oauth_states WHERE expires_at <= ?').run(now);
+  ctx.db.prepare('DELETE FROM pairing_codes WHERE expires_at <= ?').run(now);
+  ctx.db.prepare('DELETE FROM invites WHERE expires_at <= ?').run(now - INVITE_KEEP_MS);
 }
