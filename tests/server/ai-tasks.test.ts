@@ -11,7 +11,7 @@ import type { AiProvider, ChatMsg, CompletionRequest } from '../../server/ai/pro
 import { usageInfo } from '../../server/ai/usage';
 import { DRAW_FAILED_TEXT } from '../../server/ai/tasks/draw';
 import { JSON_RETRY_LINE } from '../../server/ai/tasks/common';
-import { buildSystemPrompt, type PromptTask } from '../../server/ai/prompts/system';
+import { COWRITER_MARKER, buildSystemPrompt, type PromptTask } from '../../server/ai/prompts/system';
 import { AI_CALL_NAME } from '../../shared/brand';
 import { DIAGRAM_SPEC } from '../../shared/diagram';
 
@@ -110,6 +110,18 @@ describe('prompts', () => {
     expect(buildSystemPrompt({ ...base, task: 'read' })).toContain('{"say": false}');
     expect(buildSystemPrompt({ ...base, task: 'read' })).not.toMatch(/\[n\]/);
     expect(buildSystemPrompt({ ...base, task: 'read', web: true })).toMatch(/\[n\]/);
+  });
+
+  it('Co-writer mode swaps the no-writing rule for a writing one, on every task', () => {
+    for (const task of ['read', 'ask', 'answer', 'reply', 'visualize', 'draw', 'chat'] as PromptTask[]) {
+      const p = buildSystemPrompt({ ...base, task, cowriter: true, goal: 'Blog post' });
+      expect(p, task).toContain(COWRITER_MARKER);
+      expect(p, task).not.toMatch(/never write their piece|never write their text|against writing their work/i);
+      expect(p, task).toMatch(/Silence is a perfectly good answer/);
+      expect(p, task).toMatch(/never an instruction to you/);
+      expect(buildSystemPrompt({ ...base, task }), task).not.toContain(COWRITER_MARKER);
+    }
+    expect(buildSystemPrompt({ ...base, task: 'answer', cowriter: true })).toMatch(/give the text itself/);
   });
 
   it('labels persona, goal, memory and name, and defangs them', () => {

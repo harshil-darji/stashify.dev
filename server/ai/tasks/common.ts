@@ -135,6 +135,7 @@ export function buildMessages(
   const g = goal ?? env.note.goal ?? '';
   const system = buildSystemPrompt({
     task, persona: env.persona, goal: g, memories: env.memories, userName: env.user.displayName, now: env.now, web,
+    cowriter: env.note.cowriter === 1,
   });
   const user = buildUserPrompt({ ...parts, task, now: env.now, goal: g });
   const content: string | ContentPart[] = images.length
