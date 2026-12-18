@@ -38,6 +38,16 @@ export interface Config {
   trustProxy: boolean | number | string;
   /** Directory of the built client served in production (WEB_DIST). Default <repo>/web/dist. */
   webDist: string;
+  /** OWNER_SETUP_TOKEN: when set, owner setup on a fresh install must present it. */
+  ownerSetupToken?: string | null;
+  /** ALLOWED_ORIGINS (comma list): extra origins allowed on state-changing /api requests. */
+  allowedOrigins?: string[];
+  /** Google OAuth endpoints (GOOGLE_AUTH_URL/GOOGLE_TOKEN_URL), always computed, used for a client set in Settings. */
+  googleEndpoints?: { authUrl: string; tokenUrl: string };
+  /** CONNECTORS_ALLOW_LOOPBACK, CONNECTORS_EXTRA_CATALOG. */
+  connectors?: { allowLoopback: boolean; extraCatalogPath: string | null };
+  /** SEALING_KEY: base64 of 32 bytes; overrides DATA_DIR/.sealing-key. */
+  sealingKey?: string | null;
 }
 
 /** Thrown for invalid configuration; the message is safe to print. */
@@ -86,6 +96,25 @@ function parseTrustProxy(v: string | undefined): Config['trustProxy'] {
   return v; // subnet list / named ranges, as Express accepts
 }
 
+/** ALLOWED_ORIGINS: comma list of origins (scheme://host[:port]); each is normalized through URL. */
+function parseOrigins(v: string | undefined): string[] {
+  if (v === undefined) return [];
+  const out: string[] = [];
+  for (const raw of v.split(',').map((s) => s.trim()).filter(Boolean)) {
+    let origin: string;
+    try {
+      origin = new URL(raw).origin;
+    } catch {
+      throw new ConfigError(`ALLOWED_ORIGINS entries must be origins like https://example.com (got "${raw}").`);
+    }
+    if (origin === 'null' || !/^https?:/.test(origin)) {
+      throw new ConfigError(`ALLOWED_ORIGINS entries must start with http:// or https:// (got "${raw}").`);
+    }
+    if (!out.includes(origin)) out.push(origin);
+  }
+  return out;
+}
+
 /**
  * Production needs a stable secret. If SESSION_SECRET is not set, one is generated once and
  * kept in DATA_DIR/.session-secret (mode 0600) so restarts keep working without setup.
@@ -116,6 +145,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
   const publicUrl = (str(env, 'PUBLIC_URL') ?? (prod ? `http://localhost:${port}` : 'http://localhost:5173')).replace(/\/+$/, '');
   if (!/^https?:\/\/[^/\s]+/i.test(publicUrl)) throw new ConfigError(`PUBLIC_URL must start with http:// or https:// (got "${publicUrl}").`);
 
+  const googleEndpoints = {
+    // Overridable so tests can point at a fake Google.
+    authUrl: str(env, 'GOOGLE_AUTH_URL') ?? 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenUrl: str(env, 'GOOGLE_TOKEN_URL') ?? 'https://oauth2.googleapis.com/token',
+  };
+  const extraCatalog = str(env, 'CONNECTORS_EXTRA_CATALOG');
   const googleId = str(env, 'GOOGLE_CLIENT_ID');
   const googleSecret = str(env, 'GOOGLE_CLIENT_SECRET');
   const monthlyLimit = str(env, 'AI_MONTHLY_LIMIT') === undefined ? null : int(env, 'AI_MONTHLY_LIMIT', 0);
@@ -132,9 +167,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       ? {
           clientId: googleId,
           clientSecret: googleSecret,
-          // Overridable so tests can point at a fake Google.
-          authUrl: str(env, 'GOOGLE_AUTH_URL') ?? 'https://accounts.google.com/o/oauth2/v2/auth',
-          tokenUrl: str(env, 'GOOGLE_TOKEN_URL') ?? 'https://oauth2.googleapis.com/token',
+          ...googleEndpoints,
         }
       : null,
     devLogin: !prod || flag(env, 'ENABLE_DEV_LOGIN', false),
@@ -164,6 +197,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     host: str(env, 'HOST') ?? (prod ? '0.0.0.0' : '127.0.0.1'),
     trustProxy: parseTrustProxy(str(env, 'TRUST_PROXY')),
     webDist: resolve(str(env, 'WEB_DIST') ?? join(repoRoot, 'web', 'dist')),
+    ownerSetupToken: str(env, 'OWNER_SETUP_TOKEN') ?? null,
+    allowedOrigins: parseOrigins(str(env, 'ALLOWED_ORIGINS')),
+    googleEndpoints,
+    connectors: {
+      allowLoopback: flag(env, 'CONNECTORS_ALLOW_LOOPBACK', false),
+      extraCatalogPath: extraCatalog ? resolve(extraCatalog) : null,
+    },
+    sealingKey: str(env, 'SEALING_KEY') ?? null,
     ...overrides,
   };
   if (prod && !cfg.sessionSecret) cfg.sessionSecret = persistentSecret(cfg.dataDir);
@@ -175,7 +216,13 @@ export function configWarnings(c: Config): string[] {
   const out: string[] = [];
   if (c.env === 'production') {
     if (!c.google && !c.magicLink && !c.devLogin) {
-      out.push('No sign-in method is enabled. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or MAGIC_LINK_ENABLED=1 (links are printed to this log).');
+      out.push('No sign-in method other than passwords is enabled: the first visitor creates the owner account. Set OWNER_SETUP_TOKEN to require a setup code.');
+    }
+    if (c.connectors?.extraCatalogPath) {
+      out.push(`CONNECTORS_EXTRA_CATALOG adds unreviewed connector entries from ${c.connectors.extraCatalogPath}. It is meant for testing; leave it unset in production.`);
+    }
+    if (c.connectors?.allowLoopback) {
+      out.push('CONNECTORS_ALLOW_LOOPBACK=1 lets custom app servers point at loopback and private addresses. Never use it on a public server.');
     }
     if (c.devLogin) out.push('ENABLE_DEV_LOGIN=1 lets anyone sign in as any email. Never use it on a public server.');
     if (!c.publicUrl.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(c.publicUrl)) {
