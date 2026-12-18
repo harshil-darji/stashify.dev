@@ -37,6 +37,9 @@
 .sd-device-meta { margin: 0; font-size: 13px; color: var(--graphite); }
 .sd-device-tools { flex: none; display: flex; align-items: center; gap: 14px; }
 
+/* A list that ends its row: the row's own rule closes it, so drop the item's to avoid a double line. */
+.sd-block > .sd-list:last-child > li:last-child { border-bottom: 0; }
+
 /* Pairing code */
 .sd-pair {
   display: flex;
@@ -69,6 +72,9 @@
 .sd-radio { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
 .sd-radio input { accent-color: var(--ink); }
 .sd-radios:disabled .sd-radio { cursor: default; }
+
+/* Room for a full redirect URI next to its Copy button. */
+.set-own.sd-google { max-width: 640px; }
 
 .sd-copy { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sd-copy .set-input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 13px; }

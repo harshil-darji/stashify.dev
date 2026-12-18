@@ -339,7 +339,7 @@ function GoogleRow({ data, update }: { data: AccessSettings; update: Update }) {
               <CopyField value={g.redirectUri} label="Redirect URI" testId="google-redirect" copyKey="redirect" copied={copied} onCopy={copy} />
             </div>
           ) : (
-            <form className="set-own" onSubmit={save} noValidate data-testid="google-form">
+            <form className="set-own sd-google" onSubmit={save} noValidate data-testid="google-form">
               <p className="set-muted" data-testid="google-state">
                 {g.source === 'settings' ? 'Google sign-in is on.' : 'Google sign-in is off.'}
               </p>
