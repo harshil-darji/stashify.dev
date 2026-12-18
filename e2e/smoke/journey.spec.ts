@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, sel, editorReady, typeAtEnd } from '../fixtures/test';
 import {
-  answerNamePrompt, anchorFor, askChat, chooseReadMode, createNoteViaQuickFind, createShareLink, exportMarkdown, replyInThread, setGoal,
+  answerNamePrompt, anchorFor, openThread, askChat, chooseReadMode, createNoteViaQuickFind, createShareLink, exportMarkdown, replyInThread, setGoal,
   threads, threadWith,
 } from '../fixtures/ui';
 import { MOCK_FACTS } from '../../shared/ai';
@@ -40,6 +40,7 @@ test.describe('smoke journey', () => {
     await expect(anchorFor(page, WELCOME_FACT.example).first()).toBeVisible();
     const welcomeThread = threadWith(page, WELCOME_FACT.question.slice(0, 40));
     await expect(welcomeThread).toBeVisible();
+    await openThread(welcomeThread);
     await expect(welcomeThread.locator(sel.diagram)).toBeVisible();
 
     // 2. Create a new note from quick find.

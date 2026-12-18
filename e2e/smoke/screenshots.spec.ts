@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { devices, type Page } from '@playwright/test';
 import { test, expect, sel, editorReady, typeAtEnd } from '../fixtures/test';
-import { answerNamePrompt, anchorFor, askChat, replyInThread, threadWith } from '../fixtures/ui';
+import { answerNamePrompt, openThread, anchorFor, askChat, replyInThread, threadWith } from '../fixtures/ui';
 import { MOCK_FACTS } from '../../shared/ai';
 import { PAGES, ROUTES } from '../../shared/api';
 
@@ -51,6 +51,7 @@ test.describe('screenshots', () => {
       await shot(page, 'first-run-name-prompt');
     }
     await answerNamePrompt(page, { waitMs: 2_000 });
+    await openThread(threadWith(page, WALL.question.slice(0, 40)));
     await expect(threadWith(page, WALL.question.slice(0, 40)).locator(sel.diagram)).toBeVisible();
     await shot(page, 'welcome-note');
   });
