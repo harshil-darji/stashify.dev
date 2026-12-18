@@ -8,7 +8,7 @@ import {
 import { AI_CALL_NAME } from '../../shared/brand';
 import { DIAGRAM_EXAMPLE_SVG } from '../../shared/diagram';
 import { splitSentences } from '../../shared/anchor';
-import { MockProvider, MOCK_NO_ERROR_TEXT, MOCK_VENT_TEXT, mockFailure, silentMp3 } from '../../server/ai/provider/mock';
+import { MockProvider, MOCK_NO_ERROR_TEXT, MOCK_VENT_TEXT, mockFailure, mockLinkText, silentMp3 } from '../../server/ai/provider/mock';
 import { parseModelJson, extractPartialStringField } from '../../server/ai/provider/json';
 import type { ChatMsg, StreamChunk } from '../../server/ai/provider/types';
 import { ProviderError } from '../../server/ai/provider/types';
@@ -335,5 +335,18 @@ describe('mock: transport behaviour', () => {
     // Only the person's own words count: the phrase elsewhere (the note, history) does nothing.
     const ok = await mock.complete({ messages: prompt('chat', { MESSAGE: 'hello', NOTE: '[[mock-fail:429]]' }), json: false });
     expect(ok.text).toBeTruthy();
+  });
+  it('a [[mock-link:<url>]] in what the person wrote ends the text with a Markdown link (test-only)', async () => {
+    const url = 'https://example.com/tides';
+    const chat = await mock.complete({ messages: prompt('chat', { MESSAGE: `Where to read more? [[mock-link:${url}]]` }), json: false });
+    expect(chat.text.endsWith(mockLinkText(url))).toBe(true);
+    expect(mockLinkText(url)).toBe(`See [the reference](${url}).`);
+    const reply = JSON.parse((await mock.complete({ messages: prompt('reply', { MESSAGE: `Is that so? [[mock-link:${url}]]`, QUOTE: 'q' }), json: true })).text);
+    expect(reply.text).toContain(`(${url})`);
+    const read = JSON.parse((await mock.complete({ messages: prompt('read', { TARGET: target(`${MOCK_FACTS[0].example} [[mock-link:${url}]]`) }), json: true })).text);
+    expect(read.notes[0].text).toContain(`(${url})`);
+    // Only the person's own words count.
+    const plain = await mock.complete({ messages: prompt('chat', { MESSAGE: 'hello', NOTE: `[[mock-link:${url}]]` }), json: false });
+    expect(plain.text).not.toContain(url);
   });
 });

@@ -269,18 +269,51 @@ function mockChat(prompt: string): string {
   return body;
 }
 
+// ---------- test-only links ----------
+/**
+ * TEST-ONLY trigger, like "[[mock-fail:<kind>]]" below. "[[mock-link:<url>]]" in what the person
+ * wrote (the MESSAGE, TARGET or QUOTE section, never the note or history around it) makes the mock
+ * end its text with a Markdown link to that URL: "See [the reference](<url>)." Margin notes, thread
+ * replies and chat answers all honour it, so e2e can click a link in each. The URL is passed
+ * through as written (javascript: too), so tests can check the client refuses unsafe ones.
+ */
+export const MOCK_LINK_RE = /\[\[mock-link:([^\]\s]+)\]\]/i;
+
+/** The Markdown link the mock appends for a `[[mock-link:<url>]]` URL. */
+export function mockLinkText(url: string): string {
+  return `See [the reference](${url}).`;
+}
+
+/** The URL asked for by the person's own words in this prompt, if any. */
+function requestedLink(prompt: string): string | null {
+  for (const tag of ['MESSAGE', 'TARGET', 'QUOTE'] as const) {
+    const m = MOCK_LINK_RE.exec(readSection(prompt, tag) ?? '');
+    if (m) return m[1];
+  }
+  return null;
+}
+
+function withLink(text: string, url: string | null): string {
+  return url && text ? `${text} ${mockLinkText(url)}` : text;
+}
+
 /** The mock's full answer for a prompt (exported for tests). */
 export function mockAnswerFor(req: Pick<CompletionRequest, 'messages' | 'json'>): string {
   const prompt = promptOf(req.messages);
   const task = (sec(prompt, 'TASK') ?? '').split(/\s+/)[0]?.toLowerCase() ?? '';
+  const link = requestedLink(prompt);
+  const linked = <T extends { text: string }>(o: T): T => ({ ...o, text: withLink(o.text, link) });
   switch (task) {
-    case 'read': return JSON.stringify(mockRead(prompt));
-    case 'ask': return JSON.stringify(mockAsk(prompt, false));
-    case 'visualize': return JSON.stringify(mockAsk(prompt, true));
-    case 'answer': return JSON.stringify(mockAnswer(prompt));
-    case 'reply': return JSON.stringify(mockReply(prompt));
+    case 'read': {
+      const out = mockRead(prompt);
+      return JSON.stringify(out.say ? { ...out, notes: out.notes.map(linked) } : out);
+    }
+    case 'ask': return JSON.stringify(linked(mockAsk(prompt, false)));
+    case 'visualize': return JSON.stringify(linked(mockAsk(prompt, true)));
+    case 'answer': return JSON.stringify(linked(mockAnswer(prompt)));
+    case 'reply': return JSON.stringify(linked(mockReply(prompt)));
     case 'draw': return JSON.stringify(mockDraw());
-    case 'chat': return mockChat(prompt);
+    case 'chat': return withLink(mockChat(prompt), link);
     default: return req.json ? JSON.stringify({ say: false }) : '';
   }
 }
