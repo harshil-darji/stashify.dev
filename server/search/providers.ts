@@ -12,10 +12,27 @@ export interface AdapterOptions {
   fetchImpl?: typeof fetch;
 }
 
-async function getJson(url: string, headers: Record<string, string>, o: AdapterOptions): Promise<unknown> {
+/** A provider answered with an HTTP error. `retryAfterMs` comes from its Retry-After header. */
+export class SearchHttpError extends Error {
+  constructor(public status: number, public retryAfterMs: number | null) {
+    super(`search provider returned ${status}`);
+    this.name = 'SearchHttpError';
+  }
+}
+
+/** Retry-After as milliseconds (seconds or an HTTP date), or null. */
+function retryAfterMs(v: string | null): number | null {
+  if (!v) return null;
+  const secs = Number(v);
+  if (Number.isFinite(secs) && secs >= 0) return secs * 1000;
+  const at = Date.parse(v);
+  return Number.isFinite(at) ? Math.max(0, at - Date.now()) : null;
+}
+
+export async function getJson(url: string, headers: Record<string, string>, o: AdapterOptions): Promise<unknown> {
   const f = o.fetchImpl ?? fetch;
   const res = await f(url, { method: 'GET', headers: { Accept: 'application/json', ...headers }, signal: o.signal, redirect: 'error' });
-  if (!res.ok) throw new Error(`search provider returned ${res.status}`);
+  if (!res.ok) throw new SearchHttpError(res.status, retryAfterMs(res.headers.get('retry-after')));
   const len = Number(res.headers.get('content-length') ?? 0);
   if (len > MAX_RESPONSE_BYTES) throw new Error('search response too large');
   const text = await res.text();

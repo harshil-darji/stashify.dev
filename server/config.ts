@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { SignInMode } from '../shared/auth';
 import { hostnameOf } from './auth/home';
 import { acpEnvFrom, binsFromEnv } from './ai/provider/cli/engines';
+import { WIKIPEDIA_DEFAULT_API_URL } from './search/wikipedia';
 
 export interface Config {
   env: 'development' | 'production' | 'test';
@@ -32,7 +33,13 @@ export interface Config {
     /** Mock provider artificial latency (ms), so e2e can observe in-flight states. */
     mockDelayMs: number;
   };
-  search: { provider: 'none' | 'searxng' | 'brave' | 'mock'; searxngUrl: string; braveKey: string };
+  search: {
+    provider: 'none' | 'searxng' | 'brave' | 'wikipedia' | 'mock';
+    searxngUrl: string;
+    braveKey: string;
+    /** WIKIPEDIA_API_URL: the MediaWiki api.php the keyless search uses (English Wikipedia by default). */
+    wikipediaUrl?: string;
+  };
   tts: { model: string | null; voices: string[] };
   maxUploadBytes: number;
   /** Interface the HTTP server binds to (HOST). Default 127.0.0.1 in development, 0.0.0.0 in production. */
@@ -144,6 +151,21 @@ function parseTrustedHosts(v: string | undefined): string[] {
   return out;
 }
 
+/** WIKIPEDIA_API_URL: an http(s) MediaWiki api.php address; English Wikipedia when unset. */
+function wikipediaApiUrl(v: string | undefined): string {
+  if (v === undefined) return WIKIPEDIA_DEFAULT_API_URL;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    throw new ConfigError(`WIKIPEDIA_API_URL must be a URL like ${WIKIPEDIA_DEFAULT_API_URL} (got "${v}").`);
+  }
+  if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password) {
+    throw new ConfigError(`WIKIPEDIA_API_URL must start with http:// or https:// (got "${v}").`);
+  }
+  return u.href;
+}
+
 /** TRUST_PROXY counts as set unless it is empty, 0 or an "off" word. */
 function trustsProxyHeaders(v: string | undefined): boolean {
   return v !== undefined && !/^(0|false|no|off)$/i.test(v);
@@ -219,9 +241,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       mockDelayMs: int(env, 'AI_MOCK_DELAY_MS', 0),
     },
     search: {
-      provider: oneOf(env, 'SEARCH_PROVIDER', ['none', 'searxng', 'brave', 'mock'] as const, 'none'),
+      provider: oneOf(env, 'SEARCH_PROVIDER', ['none', 'searxng', 'brave', 'wikipedia', 'mock'] as const, 'none'),
       searxngUrl: (str(env, 'SEARXNG_URL') ?? '').replace(/\/+$/, ''),
       braveKey: str(env, 'BRAVE_API_KEY') ?? '',
+      wikipediaUrl: wikipediaApiUrl(str(env, 'WIKIPEDIA_API_URL')),
     },
     tts: {
       model: str(env, 'TTS_MODEL') ?? null,
