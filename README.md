@@ -37,7 +37,7 @@ Signing in and connecting apps:
 | ![Settings: Sign-in & devices, with a pairing code](docs/screenshots/settings-devices.png) | ![Settings: People & access](docs/screenshots/settings-access.png) |
 | ![Settings: Connect apps with one app connected](docs/screenshots/settings-apps.png) | ![A connection: access level and tools](docs/screenshots/settings-apps-connection.png) |
 | ![The side chat asking before an app call that makes changes](docs/screenshots/chat-approval.png) | ![Sign-in with every method on (development)](docs/screenshots/signin.png) |
-| ![Settings: AI engine, using the owner's own command-line tool](docs/screenshots/settings-ai-engine.png) | |
+| ![Settings: AI engine, using the owner's own command-line tool](docs/screenshots/settings-ai-engine.png) | ![Settings › AI, the first section, with the engine list and your own key](docs/screenshots/settings-ai-section.png) |
 
 ## Features
 
@@ -349,7 +349,9 @@ The owner can run Stashify's AI on their own subscription (Claude, ChatGPT, Grok
 | Pi | `pi` (`PI_BIN`) | run `pi`, then type `/login` |
 | Your own ACP agent | `ACP_COMMAND` and `ACP_ARGS` | with the agent's own tool |
 
-Then open **Settings › Profile › AI engine** (the owner sees it; nobody else does). Each tool the server finds gets a card with its version, whether it says it is signed in, and the models it lists; the others are listed under "Not on this server" with how to sign in once installed. **Test** sends "Reply with OK" through the tool and shows the answer or the reason it failed. Pick the tool to use it, and optionally name a model. A choice saved by an earlier version (`claude_cli`, `codex_cli`, `grok_cli`) keeps working.
+If no other AI is set up (no `OPENAI_API_KEY`, no `AI_PROVIDER`, no choice saved yet), Stashify picks one for the owner by itself when it starts and when the owner opens a note: the first tool that is installed and says it is signed in, trying Claude Code, then Codex, then Grok, then the rest in the order above. It never replaces a choice you made, never runs for members, and stays off when sign-in is set to "never" or the owner has saved their own key.
+
+To choose yourself, open **Settings › AI** (the first section). The owner sees the AI engine list there; members see a short note and their own-key form. Each tool the server finds gets a card with its version, whether it says it is signed in, and the models it lists; the others are listed under "Not on this server" with how to sign in once installed. **Test** sends "Reply with OK" through the tool and shows the answer or the reason it failed. Pick the tool to use it, and optionally name a model. A choice saved by an earlier version (`claude_cli`, `codex_cli`, `grok_cli`) keeps working.
 
 What Stashify does and doesn't do:
 
@@ -363,7 +365,7 @@ What Stashify does and doesn't do:
 - Answers stream word by word where the tool sends them that way (ACP agents may still rewrite their answer, so theirs arrives whole). Pictures are not sent, the side chat can't use connected apps, and server voice is off.
 - `AI_DISABLED=1` still switches everything off.
 
-Why not a "Sign in with Claude" or "Sign in with ChatGPT" button? Anthropic doesn't allow other apps to offer Claude.ai sign-in or to route requests through a Claude.ai plan's credentials, and OpenAI limits "Sign in with ChatGPT" for other apps to its approved partners. So subscriptions go through the official command-line tools, and API keys (above, or your own key in Settings › Profile) remain the other way in. Check each tool's own terms for how you may use your plan.
+Why not a "Sign in with Claude" or "Sign in with ChatGPT" button? Anthropic doesn't allow other apps to offer Claude.ai sign-in or to route requests through a Claude.ai plan's credentials, and OpenAI limits "Sign in with ChatGPT" for other apps to its approved partners. So subscriptions go through the official command-line tools, and API keys (above, or your own key in Settings › AI) remain the other way in. Check each tool's own terms for how you may use your plan.
 
 ---
 
