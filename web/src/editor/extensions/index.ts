@@ -23,6 +23,7 @@ import { mathExtensions } from './math';
 import { markdownPasteExtension } from './markdownPaste';
 import { slashExtension } from './slash';
 import { aiKeysExtension } from './aiKeys';
+import { LINK_OPTIONS, linkClickExtension } from './links';
 
 export interface ExtensionOptions {
   noteId: string;
@@ -55,13 +56,7 @@ export function buildExtensions(opts: ExtensionOptions): AnyExtension[] {
       undoRedo: false, // Collaboration brings a Yjs-aware undo
       codeBlock: false, // CodeBlockLowlight below
       heading: { levels: [1, 2, 3, 4, 5, 6] },
-      link: {
-        autolink: true,
-        linkOnPaste: true,
-        openOnClick: false,
-        defaultProtocol: 'https',
-        HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
-      },
+      link: LINK_OPTIONS,
       dropcursor: { color: 'var(--anchor)', width: 2 },
     }),
     Collaboration.configure({ document: opts.ydoc as unknown as Y.Doc, field: Y_BODY_FIELD }),
@@ -121,6 +116,7 @@ export function buildExtensions(opts: ExtensionOptions): AnyExtension[] {
     markdownPasteExtension(),
     slashExtension(),
     aiKeysExtension(),
+    linkClickExtension(),
     ...others,
   ];
   if (!hasImageNode) list.push(Image.configure({ inline: false, allowBase64: false, HTMLAttributes: { class: 'ed-image', loading: 'lazy' } }));

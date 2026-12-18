@@ -94,6 +94,9 @@
   cursor: text;
 }
 .ed-prose a:hover { text-decoration-color: var(--graphite); }
+/* Cmd/Ctrl held: links can be opened, so they look it. A read-only note opens them on a click. */
+.ed-prose.is-link-mod a,
+.ed-prose[contenteditable='false'] a { cursor: pointer; }
 
 .ed-prose code {
   font-family: var(--font-mono);
