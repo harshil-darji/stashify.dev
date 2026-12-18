@@ -13,7 +13,7 @@ export function ReadingIndicator() {
   const done = useStore(readAlongStore, (s) => s.done);
   const total = useStore(readAlongStore, (s) => s.total);
   const undo = useStore(readAlongStore, (s) => s.undo);
-  const showProgress = total > 1 && (phase === 'reading' || phase === 'offline');
+  const showProgress = total > 1 && (phase === 'reading' || phase === 'offline' || phase === 'retrying');
   const current = Math.min(total, done + 1);
 
   if (!reading && !showProgress && phase !== 'offline' && !undo) return null;

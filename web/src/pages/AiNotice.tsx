@@ -6,6 +6,7 @@ import { noteSession } from '../state/noteSession';
 import { sessionStore } from '../state/session';
 import { AI_CALL_NAME } from '../../../shared/brand';
 import type { AiStatus } from '../../../shared/types';
+import { ErrorDetails } from '../ai/ErrorDetails';
 
 /** The notice text for the current state, or null when all is well. Exported for tests. */
 export function aiNoticeText(ai: AiStatus | null, sessionNotice: string | null): string | null {
@@ -21,13 +22,16 @@ export function aiNoticeText(ai: AiStatus | null, sessionNotice: string | null):
 export function AiNotice() {
   const ai = useStore(sessionStore, (s) => s.ai);
   const sessionNotice = useStore(noteSession, (s) => s.aiNotice);
+  const sessionDetail = useStore(noteSession, (s) => s.aiNoticeDetail);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const text = aiNoticeText(ai, sessionNotice);
   if (!text || text === dismissed) return null;
+  // Details only for the model failure the session notice is about.
+  const detail = sessionNotice && text === sessionNotice ? sessionDetail : null;
 
   const close = () => {
     setDismissed(text);
-    if (sessionNotice) noteSession.patch({ aiNotice: null });
+    if (sessionNotice) noteSession.patch({ aiNotice: null, aiNoticeDetail: null });
   };
 
   return (
@@ -35,6 +39,7 @@ export function AiNotice() {
       <span className="np-notice-dot" aria-hidden="true" />
       <p className="np-notice-text">
         {text} <span className="np-notice-safe">Your writing still saves as usual.</span>
+        {detail && <ErrorDetails detail={detail} testId="ai-notice-details" placement="bottom" />}
       </p>
       <button type="button" className="np-notice-close" aria-label="Hide this notice" onClick={close}>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">

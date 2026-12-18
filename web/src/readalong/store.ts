@@ -7,6 +7,7 @@ export type ReadPhase =
   | 'idle'
   | 'reading' // a request is in flight
   | 'offline' // can't reach the server; retrying with backoff
+  | 'retrying' // the model failed; retrying with backoff (aiNotice explains, with Details)
   | 'paused'; // limit reached or AI unavailable (aiNotice explains)
 
 export interface ReadAlongState {

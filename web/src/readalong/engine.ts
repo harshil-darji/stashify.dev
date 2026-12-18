@@ -29,7 +29,7 @@ import { sessionStore } from '../state/session';
 import { speakText } from '../voice/speak';
 import { callAi } from '../ai/client';
 import { answerInvocation, keepIfQuoteAlive } from '../ai/actions';
-import { classifyAiError, clearAiNotice, showAiNotice, type AiFailure } from '../ai/errors';
+import { classifyAiError, clearAiNotice, showAiNotice, NOTICE_READ_GAVE_UP, NOTICE_READ_RETRY, type AiFailure } from '../ai/errors';
 import { imageIdsAround, isTextblockNode, noteTitle, userTimeZone } from '../ai/context';
 import { buildBatches, hashText, MIN_READ_WORDS, wordCount } from './batch';
 import { readAlongStore, setEngineBusy } from './store';
@@ -491,10 +491,16 @@ export class ReadAlongEngine {
       case 'offline':
       case 'server': {
         job.attempts++;
+        // The model itself failed (the server said why): say so, with the reason under "Details".
+        const modelFailed = f.kind === 'server' && !!f.detail;
         if (f.kind === 'server' && job.attempts >= MAX_SERVER_ATTEMPTS) {
           if (job.kind === 'read') {
             this.unmark(job);
             readAlongStore.patch({ done: readAlongStore.get().done + 1 });
+          }
+          if (modelFailed) {
+            this.notice = showAiNotice(NOTICE_READ_GAVE_UP, f.detail);
+            if (readAlongStore.get().phase === 'retrying') readAlongStore.patch({ phase: 'idle' });
           }
           this.persist();
           return;
@@ -505,7 +511,8 @@ export class ReadAlongEngine {
         this.persist();
         this.backoff = this.backoff ? Math.min(BACKOFF_MAX_MS, this.backoff * 2) : BACKOFF_START_MS;
         setEngineBusy(false);
-        readAlongStore.patch({ phase: 'offline' });
+        if (modelFailed) this.notice = showAiNotice(NOTICE_READ_RETRY, f.detail);
+        readAlongStore.patch({ phase: modelFailed ? 'retrying' : 'offline' });
         this.scheduleRetry(this.backoff);
         return;
       }

@@ -12,7 +12,8 @@ import { sessionStore } from '../state/session';
 import { setThoughtStatus } from '../threads/actions';
 import { docBlocks, docText } from '../editor/docText';
 import { callAi, streamAi } from './client';
-import { classifyAiError, clearAiNotice, showAiNotice, NOTICE_UNAVAILABLE, type AiFailure } from './errors';
+import { classifyAiError, clearAiNotice, showAiNotice, NOTICE_DRAW_FAILED, NOTICE_UNAVAILABLE, type AiFailure } from './errors';
+import { readErrorDetail } from '../../../shared/aiError';
 import {
   appendPending, draftThought, imageIdsAround, noteTitle, pendingMessage, selectionQuote, updateThought, userTimeZone,
   PENDING_MESSAGE_PREFIX,
@@ -41,7 +42,7 @@ function currentNoteId(): string | null {
 export function reportAiFailure(e: unknown): AiFailure {
   const f = classifyAiError(e);
   if (f.kind === 'limit' || f.kind === 'unavailable' || f.kind === 'offline' || f.kind === 'server' || f.kind === 'rejected') {
-    noticeSet = showAiNotice(f.message);
+    noticeSet = showAiNotice(f.message, f.detail);
   }
   return f;
 }
@@ -119,7 +120,10 @@ async function draw(editor: Editor | null, thoughtId: string, brief?: string): P
     if (currentNoteId() !== noteId) return;
     if (res.thoughts.length) upsertThoughts(res.thoughts);
     else updateThought(thoughtId, (t) => ({ ...t, messages: t.messages.filter((m) => m.id !== pending.id) }));
-    noteSucceeded();
+    // The thread says "I couldn't draw that one."; the notice says why, under "Details".
+    const why = readErrorDetail(res.errorDetail);
+    if (why) noticeSet = showAiNotice(NOTICE_DRAW_FAILED, why);
+    else noteSucceeded();
   } catch (e) {
     updateThought(thoughtId, (t) => ({ ...t, messages: t.messages.filter((m) => m.id !== pending.id) }));
     reportAiFailure(e);

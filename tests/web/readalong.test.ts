@@ -25,13 +25,13 @@ import { setThoughtStatus } from '../../web/src/threads/actions';
 import { api, ApiError } from '../../web/src/lib/api';
 import { initialNoteSession, noteSession } from '../../web/src/state/noteSession';
 import { sessionStore } from '../../web/src/state/session';
-import { ReadAlongEngine, readStorageKey, BACKOFF_START_MS, PAUSE_MS, type EngineDeps } from '../../web/src/readalong/engine';
+import { ReadAlongEngine, readStorageKey, BACKOFF_START_MS, MAX_SERVER_ATTEMPTS, PAUSE_MS, type EngineDeps } from '../../web/src/readalong/engine';
 import { buildBatches, splitLongBlock, hashText, wordCount } from '../../web/src/readalong/batch';
 import { readAlongStore, resetReadAlongState, stopReading, setCurrentEngine } from '../../web/src/readalong/store';
 import { askAboutSelection, replyInThread, visualizeSelection, undoAutoResolve, _resetActionsForTests, AUTO_RESOLVE_MS } from '../../web/src/ai/actions';
 import { installAskShortcut } from '../../web/src/readalong/askShortcut';
 import { isPendingMessage } from '../../web/src/ai/context';
-import { NOTICE_LIMIT } from '../../web/src/ai/errors';
+import { NOTICE_DRAW_FAILED, NOTICE_FAILED, NOTICE_LIMIT, NOTICE_READ_GAVE_UP, NOTICE_READ_RETRY } from '../../web/src/ai/errors';
 import { createElement } from 'react';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import { ReadingIndicator } from '../../web/src/readalong/ReadingIndicator';
@@ -595,6 +595,40 @@ describe('failures never block writing', () => {
     expect(readCalls().map((r) => r.targets)).toEqual([readCalls()[0].targets, readCalls()[0].targets, readCalls()[0].targets]);
   });
 
+  it('a model failure says so, with the server\'s detail, retries, and clears on success', async () => {
+    start();
+    const detail = { engine: 'OpenAI-compatible', model: 'gpt-x', status: 401, code: 'auth' as const, message: 'The AI service rejected the API key.', hint: 'Check the API key.' };
+    callAiMock
+      .mockRejectedValueOnce(new ApiError(502, 'model_error', 'The AI could not answer just now. Try again in a moment.', { error: 'model_error', message: 'x', errorDetail: detail }))
+      .mockImplementation(async (req) => response(req, [thought({ id: 't1', quote: FACT.example })]));
+    typeParagraph(FACT.example);
+    await vi.advanceTimersByTimeAsync(1600);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(callAiMock).toHaveBeenCalledTimes(1);
+    expect(readAlongStore.get().phase).toBe('retrying');
+    expect(noteSession.get().aiNotice).toBe(NOTICE_READ_RETRY);
+    expect(noteSession.get().aiNoticeDetail).toEqual(detail);
+    await vi.advanceTimersByTimeAsync(BACKOFF_START_MS);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(callAiMock).toHaveBeenCalledTimes(2);
+    expect(noteSession.get().aiNotice).toBeNull();
+    expect(noteSession.get().aiNoticeDetail).toBeNull();
+    expect(readAlongStore.get().phase).toBe('idle');
+  });
+
+  it('a model failure that keeps happening gives up with the detail still on show', async () => {
+    start();
+    const detail = { engine: 'Claude Code', code: 'cli_signed_out' as const, message: 'Sign in to Claude Code in a terminal on the server first.', status: 401 };
+    callAiMock.mockRejectedValue(new ApiError(502, 'model_error', 'x', { error: 'model_error', message: 'x', errorDetail: detail }));
+    typeParagraph(FACT.example);
+    await vi.advanceTimersByTimeAsync(1600);
+    for (let i = 0; i < 8; i++) await vi.advanceTimersByTimeAsync(60_000);
+    expect(callAiMock).toHaveBeenCalledTimes(MAX_SERVER_ATTEMPTS);
+    expect(noteSession.get().aiNotice).toBe(NOTICE_READ_GAVE_UP);
+    expect(noteSession.get().aiNoticeDetail).toEqual(detail);
+    expect(readAlongStore.get().phase).not.toBe('retrying');
+  });
+
   it('coming back online retries at once', async () => {
     start();
     callAiMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -681,6 +715,34 @@ describe('user actions', () => {
     expect(noteSession.get().thoughts).toEqual([]);
     expect(noteSession.get().aiNotice).toBe('Limit reached for now.');
     expect(noteSession.get().reading).toBe(false);
+  });
+
+  it('a model failure on an ask carries the detail to the notice', async () => {
+    editor.commands.setContent(`<p>${FACT.example}</p>`);
+    await settleEditor();
+    start();
+    const detail = { engine: 'OpenAI-compatible', model: 'gpt-x', status: 429, code: 'rate_limit' as const, message: 'Slow down.' };
+    streamAiMock.mockRejectedValueOnce(new ApiError(502, 'model_error', 'The AI could not answer just now.', { error: 'model_error', message: 'x', errorDetail: detail }));
+    selectText(FACT.example);
+    await askAboutSelection(editor);
+    expect(noteSession.get().aiNotice).toBe(NOTICE_FAILED);
+    expect(noteSession.get().aiNoticeDetail).toEqual(detail);
+  });
+
+  it('a sketch that fails shows the thread\'s calm line and a notice with the detail', async () => {
+    editor.commands.setContent(`<p>${FACT.example}</p>`);
+    await settleEditor();
+    start();
+    const detail = { engine: 'OpenAI-compatible', model: 'gpt-x', status: 504, code: 'timeout' as const, message: 'The AI took too long to answer.' };
+    callAiMock.mockImplementation(async (req) => {
+      if (req.task === 'visualize') return response(req, [thought({ id: req.thoughtId, quote: req.quote, kind: 'sketch', origin: 'visualize' })], { drawing: true });
+      if (req.task === 'draw') return response(req, [thought({ id: req.thoughtId, quote: FACT.example, kind: 'sketch' })], { errorDetail: detail });
+      return response(req);
+    });
+    selectText(FACT.example);
+    await visualizeSelection(editor);
+    expect(noteSession.get().aiNotice).toBe(NOTICE_DRAW_FAILED);
+    expect(noteSession.get().aiNoticeDetail).toEqual(detail);
   });
 
   it('"Sketch it" visualizes, then draws', async () => {

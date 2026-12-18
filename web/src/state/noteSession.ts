@@ -10,6 +10,7 @@
 import type { Editor } from '@tiptap/react';
 import { createStore } from '../lib/store';
 import type { NoteMeta, Thought } from '../../../shared/types';
+import type { AiErrorDetail } from '../../../shared/aiError';
 
 export type SaveStatus =
   | 'idle' // nothing pending
@@ -46,6 +47,8 @@ export interface NoteSessionState {
   chatOpen: boolean;
   /** Message shown when AI is limited/unavailable; writing is never blocked. */
   aiNotice: string | null;
+  /** What went wrong behind `aiNotice`, for its "Details" popover (model failures only). */
+  aiNoticeDetail: AiErrorDetail | null;
 }
 
 export const initialNoteSession: NoteSessionState = {
@@ -61,6 +64,7 @@ export const initialNoteSession: NoteSessionState = {
   reading: false,
   chatOpen: false,
   aiNotice: null,
+  aiNoticeDetail: null,
 };
 
 export const noteSession = createStore<NoteSessionState>({ ...initialNoteSession });

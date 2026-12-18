@@ -313,6 +313,25 @@ describe('AiNotice', () => {
     expect(noteSession.get().aiNotice).toBeNull();
   });
 
+  it('a model failure gets a Details link with what went wrong', () => {
+    render(<AiNotice />);
+    act(() => noteSession.patch({
+      aiNotice: "That one didn't go through. Try again in a moment.",
+      aiNoticeDetail: { engine: 'Claude Code', status: 401, code: 'cli_signed_out', message: 'Sign in to Claude Code in a terminal on the server first.', hint: 'Sign in to Claude Code in a terminal on the server, then try again.' },
+    }));
+    fireEvent.click(screen.getByTestId('ai-notice-details-link'));
+    expect(screen.getByTestId('ai-notice-details-status').textContent).toBe('401');
+    expect(screen.getByTestId('ai-notice-details-hint').textContent).toContain('Sign in to Claude Code');
+    fireEvent.click(screen.getByRole('button', { name: /hide this notice/i }));
+    expect(noteSession.get().aiNoticeDetail).toBeNull();
+  });
+
+  it('no Details link on a notice without a detail', () => {
+    render(<AiNotice />);
+    act(() => noteSession.patch({ aiNotice: 'Margin notes are paused until tomorrow.', aiNoticeDetail: null }));
+    expect(screen.queryByTestId('ai-notice-details-link')).toBeNull();
+  });
+
   it('treats a spent limit as a notice', () => {
     expect(aiNoticeText({ ...aiOk, usage: { used: 50, limit: 50, remaining: 0, periodStart: 0 } }, null)).toMatch(/used/i);
   });
