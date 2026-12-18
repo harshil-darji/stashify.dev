@@ -7,6 +7,7 @@ import type {
   AiStatus, Asset, Block, ChatMessage, Folder, ID, Memory, NoteMeta, NoteSummary, Persona,
   PersonaVersion, Prefs, ReadMode, Share, Thought, ThoughtStatus, User, Eagerness,
 } from './types';
+import type { AuthState } from './auth';
 
 export interface ApiError {
   error: string;
@@ -22,6 +23,8 @@ export interface AuthProviders {
 export interface MeResponse {
   user: User | null;
   providers: AuthProviders;
+  /** Sign-in facts (owner setup, password, pairing, role). */
+  auth?: AuthState;
 }
 export interface DevLoginRequest { email: string; name?: string }
 export interface DevLoginResponse { user: User }
