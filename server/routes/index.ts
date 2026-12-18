@@ -21,6 +21,7 @@ import { speakRouter } from './speak';
 import { welcomeRouter } from './welcome';
 import { devicesRouter } from './devices';
 import { adminRouter } from './admin';
+import { aiEngineRouter } from './aiEngine';
 import { connectorsPublicRouter, connectorsRouter } from './connectors';
 
 export function mountRoutes(app: Express, ctx: Ctx): void {
@@ -48,5 +49,6 @@ export function mountRoutes(app: Express, ctx: Ctx): void {
   app.use(welcomeRouter(ctx));
   app.use(devicesRouter(ctx));
   app.use(adminRouter(ctx));
+  app.use(aiEngineRouter(ctx)); // owner only: /api/admin/ai-engine
   app.use(connectorsRouter(ctx));
 }
