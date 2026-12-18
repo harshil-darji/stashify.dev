@@ -177,6 +177,14 @@ function SignOutRow() {
     sessionStore.patch({ status: 'signedOut', user: null });
     navigate(PAGES.signin, { replace: true });
   };
+  const auto = useStore(sessionStore, (s) => s.auth?.autoSignIn === true);
+  if (auto) {
+    return (
+      <SetRow item={findItem(S, 'signOut')} hint="Change when to ask for sign-in under People & access.">
+        {() => <span className="set-value" data-testid="set-auto-signin">This device signs you in automatically.</span>}
+      </SetRow>
+    );
+  }
   return (
     <SetRow item={findItem(S, 'signOut')} hint="Notes on this device stay saved for next time.">
       {() => <button type="button" className="set-btn" onClick={signOut} data-testid="set-signout">Sign out</button>}

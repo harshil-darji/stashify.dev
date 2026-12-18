@@ -365,6 +365,7 @@ function AccountMenu({ onNavigate }: { onNavigate(): void }) {
   const displayName = useStore(sessionStore, (s) => s.displayName);
   const editor = useStore(noteSession, (s) => s.editor);
   const noteId = useStore(noteSession, (s) => s.noteId);
+  const autoSignIn = useStore(sessionStore, (s) => s.auth?.autoSignIn === true);
   const name = displayName || user?.displayName || user?.email || 'Account';
   const initial = (name.trim()[0] ?? '?').toUpperCase();
 
@@ -388,15 +389,18 @@ function AccountMenu({ onNavigate }: { onNavigate(): void }) {
     { label: 'Export as Markdown', disabled: !editor, onSelect: () => exportMd(false), testId: 'account-export' },
     { label: 'Export just my words', disabled: !editor, onSelect: () => exportMd(true), testId: 'account-export-words' },
     { label: 'Print or save as PDF', disabled: !editor, onSelect: () => { if (editor) printPdf(editor, { title: titleNow() }); } },
-    'divider',
-    {
-      label: 'Sign out', testId: 'account-signout',
-      onSelect: async () => {
-        try { await api.signout(); } catch { /* signed out locally either way */ }
-        sessionStore.patch({ status: 'signedOut', user: null, sidebarOpen: false, quickFindOpen: false });
-        navigate(PAGES.signin, { replace: true });
+    // A device that signs in automatically has nothing to sign out of.
+    ...(autoSignIn ? [] : [
+      'divider' as const,
+      {
+        label: 'Sign out', testId: 'account-signout',
+        onSelect: async () => {
+          try { await api.signout(); } catch { /* signed out locally either way */ }
+          sessionStore.patch({ status: 'signedOut', user: null, sidebarOpen: false, quickFindOpen: false });
+          navigate(PAGES.signin, { replace: true });
+        },
       },
-    },
+    ]),
   ];
 
   return (

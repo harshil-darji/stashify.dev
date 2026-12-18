@@ -293,6 +293,19 @@ describe('Profile: own key', () => {
     expect(fake.patches.at(-1)).toEqual({ openaiKey: null });
   });
 
+  it('has no "Sign out" on a device that signs in automatically', async () => {
+    const auth = { needsSetup: false, setupNeedsToken: false, signups: 'invite' as const, password: true as const, pairing: true as const, role: 'owner' as const, hasPassword: false };
+    sessionStore.patch({ auth: { ...auth, autoSignIn: true, signInMode: 'home' } });
+    const { unmount } = render(<SettingsDialog section="profile" />);
+    expect((await screen.findByTestId('set-auto-signin')).textContent).toBe('This device signs you in automatically.');
+    expect(screen.queryByTestId('set-signout')).toBeNull();
+    unmount();
+    sessionStore.patch({ auth: { ...auth, autoSignIn: false } });
+    render(<SettingsDialog section="profile" />);
+    expect(await screen.findByTestId('set-signout')).toBeTruthy();
+    sessionStore.patch({ auth: null });
+  });
+
   it('shows usage as used of limit, without blocking anything', async () => {
     render(<SettingsDialog section="usage" />);
     expect((await screen.findByTestId('usage-used')).textContent).toBe('12');
