@@ -49,7 +49,7 @@ export class RunLimiter {
 }
 
 function cancelled(): ProviderError {
-  return new ProviderError('The AI request was cancelled.', 499);
+  return new ProviderError('The AI request was cancelled.', 499, { code: 'aborted' });
 }
 
 /** Two runs at a time across the whole server; the rest wait their turn. */

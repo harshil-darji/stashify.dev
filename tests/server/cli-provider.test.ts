@@ -225,6 +225,7 @@ describe('failures', () => {
       const e = await failure(provider(engine, { FAKE_CLI_BEHAVIOR: 'auth' }).complete(ask('x')));
       expect(e.message, engine).toBe(`Sign in to ${label} in a terminal on the server first.`);
       expect(e.status).toBe(401);
+      expect(e.info?.code, engine).toBe('cli_signed_out');
     }
   });
 
@@ -238,12 +239,16 @@ describe('failures', () => {
     expect(e.message).toMatch(/^Claude Code stopped with an error\. It said: error: model "nope" not found/);
     expect(e.message).not.toContain(process.env.HOME ?? '/nonexistent');
     expect(e.message).not.toContain('settings.json');
+    // The tool's own words are kept for the owner's error details (redacted there, not here).
+    expect(e.info?.code).toBeUndefined();
+    expect(e.info?.raw).toContain('model "nope" not found');
   });
 
   it('a missing binary says so', async () => {
     const e = await failure(createCliProvider('cli:codex', { bins: { codex: join(dir, 'no-such-codex') } })!.complete(ask('x')));
     expect(e.message).toBe('Codex is not installed on this server, or not on its PATH.');
     expect(e.status).toBe(503);
+    expect(e.info?.code).toBe('cli_missing');
     const g = await failure(createCliProvider('cli:gemini', { bins: { gemini: join(dir, 'no-such-gemini') } })!.complete(ask('x')));
     expect(g.message).toBe('Gemini CLI is not installed on this server, or not on its PATH.');
   });
@@ -251,6 +256,7 @@ describe('failures', () => {
   it('a tool attempt stops the answer', async () => {
     const e = await failure(provider('cli:codex', { FAKE_CLI_REPLY: '', FAKE_CLI_FIXTURE: join(FIXTURES, 'codex-denied.jsonl') }).complete(ask('x')));
     expect(e.message).toMatch(/^Codex tried to use a tool\./);
+    expect(e.info?.code).toBe('tool_use');
     const g = await failure(provider('cli:grok', { FAKE_CLI_REPLY: '', FAKE_CLI_FIXTURE: join(FIXTURES, 'grok-permission.jsonl') }).complete(ask('x')));
     expect(g.message).toMatch(/^Grok tried to use a tool\./);
   });
@@ -260,6 +266,7 @@ describe('failures', () => {
     const e = await failure(provider('cli:claude', { FAKE_CLI_BEHAVIOR: 'hang', FAKE_CLI_SLEEP_MS: '20000' }, { timeoutMs: 400 }).complete(ask('x')));
     expect(e.message).toBe('Claude Code took too long to answer.');
     expect(e.status).toBe(504);
+    expect(e.info?.code).toBe('timeout');
     expect(Date.now() - t0).toBeLessThan(5000);
     const [l] = logs();
     await expect.poll(() => alive(l.pid), { timeout: 3000 }).toBe(false);
@@ -274,6 +281,7 @@ describe('failures', () => {
     ac.abort();
     const e = await failure(run);
     expect(e.status).toBe(499);
+    expect(e.info?.code).toBe('aborted');
     const [l] = logs();
     await expect.poll(() => alive(l.pid), { timeout: 3000 }).toBe(false);
     await expect.poll(() => alive(l.childPid!), { timeout: 3000 }).toBe(false);
@@ -282,6 +290,7 @@ describe('failures', () => {
   it('caps the answer', async () => {
     const e = await failure(provider('cli:claude', { FAKE_CLI_REPLY: 'x'.repeat(1024), FAKE_CLI_REPLY_REPEAT: '400' }, { maxOutputBytes: 256 * 1024 }).complete(ask('x')));
     expect(e.message).toBe('Claude Code wrote more output than this server accepts.');
+    expect(e.info?.code).toBe('too_large');
   });
 });
 

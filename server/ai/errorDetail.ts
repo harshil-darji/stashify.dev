@@ -145,7 +145,7 @@ export function classify(message: string, status: number | undefined, cli: boole
   if (status === 504 || status === 408 || /took too long|timed? ?out|\bETIMEDOUT\b/i.test(m)) return 'timeout';
   if (/more output than|too large|too long for|maximum context|context length|\b413\b/i.test(m) || status === 413) return 'too_large';
   if (/tried to use a tool/i.test(m)) return 'tool_use';
-  if (/invalid url|failed to parse url|\bENOTFOUND\b|\bEAI_AGAIN\b|unsupported protocol/i.test(m)) return 'bad_url';
+  if (/invalid url|failed to parse url|\bENOTFOUND\b|\bEAI_AGAIN\b|unsupported protocol|bad port/i.test(m)) return 'bad_url';
   if (/could not reach|\bECONNREFUSED\b|\bECONNRESET\b|\bEHOSTUNREACH\b|\bENETUNREACH\b|fetch failed|socket hang up/i.test(m)) return 'unreachable';
   if (status === 401 || status === 403) return cli ? 'cli_signed_out' : 'auth';
   if (status === 404 || /model[^.]*(?:not found|does not exist|not exist)/i.test(m)) return 'model_not_found';

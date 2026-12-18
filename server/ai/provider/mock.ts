@@ -349,11 +349,11 @@ function estimateTokens(text: string): number {
 }
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.reject(new ProviderError('The AI request was cancelled.', 499));
+  if (signal?.aborted) return Promise.reject(new ProviderError('The AI request was cancelled.', 499, { code: 'aborted' }));
   if (ms <= 0) return new Promise((r) => setImmediate(r));
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
-    const onAbort = () => { clearTimeout(t); reject(new ProviderError('The AI request was cancelled.', 499)); };
+    const onAbort = () => { clearTimeout(t); reject(new ProviderError('The AI request was cancelled.', 499, { code: 'aborted' })); };
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
@@ -409,7 +409,7 @@ export class MockProvider implements AiProvider {
     // Split on code points so a chunk never ends in half a surrogate pair.
     const chars = Array.from(text);
     for (let i = 0; i < chars.length; i += this.chunkSize) {
-      if (req.signal?.aborted) throw new ProviderError('The AI request was cancelled.', 499);
+      if (req.signal?.aborted) throw new ProviderError('The AI request was cancelled.', 499, { code: 'aborted' });
       yield { type: 'delta', text: chars.slice(i, i + this.chunkSize).join('') };
       await wait(0);
     }

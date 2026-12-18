@@ -10,7 +10,7 @@ import type { CliEngine } from '../../../../shared/aiEngine';
 import { APP_NAME } from '../../../../shared/brand';
 import type { HarnessAdapter, TurnInput } from '../../harness';
 import type { AiProvider, CompletionRequest, CompletionResult, StreamChunk } from '../types';
-import { ProviderError } from '../types';
+import { ProviderError, type ProviderErrorInfo } from '../types';
 import { cliEntry, cliEnv, looksLikeAuthError, type CliSetup } from './engines';
 import { scrubEnv } from './env';
 import { cliLimiter, type RunLimiter } from './limiter';
@@ -103,14 +103,14 @@ export class CliProvider implements AiProvider {
     });
   }
 
-  private fail(message: string, status = 502): ProviderError {
-    return new ProviderError(message, status);
+  private fail(message: string, status = 502, info?: ProviderErrorInfo): ProviderError {
+    return new ProviderError(message, status, info);
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
     let result: CompletionResult | null = null;
     for await (const ch of this.run(req, false)) if (ch.type === 'done') result = ch.result;
-    if (!result) throw this.fail(`${this.label} gave an empty answer.`);
+    if (!result) throw this.fail(`${this.label} gave an empty answer.`, 502, { code: 'bad_reply' });
     return result;
   }
 
@@ -180,7 +180,7 @@ export class CliProvider implements AiProvider {
       if (stop) throw this.stopped(stop);
       if (failure !== null || !finished) throw this.failed(failure ?? '');
       const text = (final ?? streamed).trim();
-      if (!text) throw this.fail(`${this.label} gave an empty answer.`);
+      if (!text) throw this.fail(`${this.label} gave an empty answer.`, 502, { code: 'bad_reply' });
       if (live && !revisable && final !== null && final !== streamed && final.startsWith(streamed)) {
         yield { type: 'delta', text: final.slice(streamed.length) };
       } else if (live && revisable) {
@@ -206,19 +206,21 @@ export class CliProvider implements AiProvider {
 
   private stopped(why: Stop): ProviderError {
     switch (why) {
-      case 'timeout': return this.fail(`${this.label} took too long to answer.`, 504);
-      case 'aborted': return this.fail('The AI request was cancelled.', 499);
-      case 'too_much_output': return this.fail(`${this.label} wrote more output than this server accepts.`);
-      case 'tool': return this.fail(`${this.label} tried to use a tool. ${APP_NAME} only takes text answers from it, so it stopped the answer.`);
+      case 'timeout': return this.fail(`${this.label} took too long to answer.`, 504, { code: 'timeout' });
+      case 'aborted': return this.fail('The AI request was cancelled.', 499, { code: 'aborted' });
+      case 'too_much_output': return this.fail(`${this.label} wrote more output than this server accepts.`, 502, { code: 'too_large' });
+      case 'tool': return this.fail(`${this.label} tried to use a tool. ${APP_NAME} only takes text answers from it, so it stopped the answer.`, 502, { code: 'tool_use' });
     }
   }
 
   private failed(said: string): ProviderError {
-    if (/\bENOENT\b/.test(said)) return this.fail(`${this.label} is not installed on this server, or not on its PATH.`, 503);
-    if (/\bEACCES\b/.test(said)) return this.fail(`${this.label} is on this server but can't be run.`, 503);
-    if (looksLikeAuthError(said)) return this.fail(`Sign in to ${this.label} in a terminal on the server first.`, 401);
+    // The tool's own words go to the owner's error details (redacted there); the message stays short.
+    const raw = said.slice(-4000) || undefined;
+    if (/\bENOENT\b/.test(said)) return this.fail(`${this.label} is not installed on this server, or not on its PATH.`, 503, { code: 'cli_missing', raw });
+    if (/\bEACCES\b/.test(said)) return this.fail(`${this.label} is on this server but can't be run.`, 503, { code: 'cli_missing', raw });
+    if (looksLikeAuthError(said)) return this.fail(`Sign in to ${this.label} in a terminal on the server first.`, 401, { code: 'cli_signed_out', raw });
     const detail = sanitizeDetail(said);
-    return this.fail(`${this.label} stopped with an error.${detail ? ` It said: ${detail}` : ''}`);
+    return this.fail(`${this.label} stopped with an error.${detail ? ` It said: ${detail}` : ''}`, 502, { raw });
   }
 }
 

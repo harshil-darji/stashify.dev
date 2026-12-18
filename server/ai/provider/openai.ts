@@ -253,10 +253,19 @@ export class OpenAiProvider implements AiProvider {
 
   private toProviderError(err: unknown, timeout: AbortSignal, outer?: AbortSignal): ProviderError {
     if (err instanceof ProviderError) return err;
-    if (timeout.aborted && !outer?.aborted) return new ProviderError('The AI took too long to answer.', 504);
-    if (outer?.aborted) return new ProviderError('The AI request was cancelled.', 499);
+    if (timeout.aborted && !outer?.aborted) return new ProviderError('The AI took too long to answer.', 504, { code: 'timeout' });
+    if (outer?.aborted) return new ProviderError('The AI request was cancelled.', 499, { code: 'aborted' });
     const msg = err instanceof Error ? err.message : String(err);
-    return new ProviderError(`Could not reach the AI server (${redactSecrets(msg, this.apiKey)}).`);
+    // fetch() says only "fetch failed"; the reason (ECONNREFUSED, ENOTFOUND, a bad URL) is its cause.
+    const cause = err instanceof Error ? (err.cause as (Error & { code?: string }) | undefined) : undefined;
+    const why = cause?.code ?? (cause instanceof Error ? cause.message : '');
+    const badUrl = /ENOTFOUND|EAI_AGAIN|invalid url|failed to parse url|unsupported protocol|unknown scheme|bad port/i.test(`${msg} ${why}`);
+    const raw = [msg, cause instanceof Error ? `${cause.code ?? ''} ${cause.message}`.trim() : ''].filter(Boolean).join(': ');
+    const said = why && !msg.includes(why) ? `${msg}: ${why}` : msg;
+    return new ProviderError(`Could not reach the AI server (${redactSecrets(said, this.apiKey)}).`, undefined, {
+      code: badUrl ? 'bad_url' : 'unreachable',
+      raw: redactSecrets(raw, this.apiKey),
+    });
   }
 
   private async errorFrom(res: Response): Promise<ProviderError> {
@@ -350,7 +359,7 @@ export class OpenAiProvider implements AiProvider {
       try {
         data = (await res.json()) as typeof data;
       } catch {
-        throw new ProviderError('The AI service sent a reply that was not JSON.', 502);
+        throw new ProviderError('The AI service sent a reply that was not JSON.', 502, { code: 'bad_reply' });
       }
       if (data.error) throw new ProviderError(`The AI service reported an error: ${redactSecrets(JSON.stringify(data.error).slice(0, 300), this.apiKey)}`, 502);
       const choice = data.choices?.[0];
@@ -390,7 +399,7 @@ export class OpenAiProvider implements AiProvider {
       return;
     }
 
-    if (!res.body) throw new ProviderError('The AI service sent an empty stream.', 502);
+    if (!res.body) throw new ProviderError('The AI service sent an empty stream.', 502, { code: 'bad_reply' });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = '';

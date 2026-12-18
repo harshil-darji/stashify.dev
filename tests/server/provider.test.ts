@@ -182,12 +182,39 @@ describe('OpenAI-compatible complete()', () => {
     const e2 = await new OpenAiProvider({ baseUrl: 'http://127.0.0.1:1/v1', model: 'm', timeoutMs: 2000 })
       .complete({ messages: user('hi'), json: false }).catch((e) => e);
     expect(e2).toBeInstanceOf(ProviderError);
+    // Port 1 is one fetch() refuses outright: a base URL problem.
+    expect(e2.info?.code).toBe('bad_url');
+    const closed = await new Promise<number>((resolve) => {
+      const srv = createServer();
+      srv.listen(0, '127.0.0.1', () => { const port = (srv.address() as AddressInfo).port; srv.close(() => resolve(port)); });
+    });
+    const e3 = await new OpenAiProvider({ baseUrl: `http://127.0.0.1:${closed}/v1`, model: 'm', timeoutMs: 2000, maxRetries: 0 })
+      .complete({ messages: user('hi'), json: false }).catch((e) => e);
+    expect(e3.info?.code).toBe('unreachable');
+    expect(e3.message).toMatch(/ECONNREFUSED/);
+  });
+
+  it('tells a bad base URL from a server that is down', async () => {
+    const fail = (cause: Error & { code?: string }) => {
+      const err = new TypeError('fetch failed', { cause });
+      return Promise.reject(err);
+    };
+    const notFound = Object.assign(new Error('getaddrinfo ENOTFOUND nope.invalid'), { code: 'ENOTFOUND' });
+    const e1 = await new OpenAiProvider({ baseUrl: 'http://nope.invalid/v1', model: 'm', maxRetries: 0, fetch: () => fail(notFound) })
+      .complete({ messages: user('hi'), json: false }).catch((e) => e);
+    expect(e1.info?.code).toBe('bad_url');
+    expect(e1.info?.raw).toContain('getaddrinfo ENOTFOUND nope.invalid');
+    const e2 = await new OpenAiProvider({ baseUrl: 'not a url', model: 'm', maxRetries: 0 })
+      .complete({ messages: user('hi'), json: false }).catch((e) => e);
+    expect(e2).toBeInstanceOf(ProviderError);
+    expect(e2.info?.code).toBe('bad_url');
   });
 
   it('rejects a non-JSON body with a ProviderError', async () => {
     handler = (_s, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('<html>oops'); };
     const err = await provider().complete({ messages: user('hi'), json: false }).catch((e) => e);
     expect(err).toBeInstanceOf(ProviderError);
+    expect(err.info?.code).toBe('bad_reply');
   });
 
   it('estimates usage when the server sends none', async () => {
