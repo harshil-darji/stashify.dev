@@ -112,6 +112,8 @@ test.describe('side chat', () => {
     await send(page, 'How tall is the Eiffel Tower?');
     await expect(aiMessages(page).last()).toContainText('Searched the web', { timeout: 15_000 });
     await expect(aiMessages(page).last().locator('a[href^="http"]').first()).toBeVisible();
+    // Wait for the first answer to finish, or Enter on the follow-up is ignored mid-stream.
+    await expect(page.locator(`${sel.chatPanel} [data-streaming="true"]`)).toHaveCount(0, { timeout: 15_000 });
     await web.uncheck();
     await send(page, 'What was your source for that?');
     await expect(aiMessages(page)).toHaveCount(2);
