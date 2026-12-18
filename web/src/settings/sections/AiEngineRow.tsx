@@ -184,6 +184,11 @@ export function AiEngineRow() {
             <span className="aie-name">Your own key</span>
             <span className="aie-found">{data.hasOwnKey ? 'Saved above' : 'Add a key above first'}</span>
           </label>
+          {data.cliPaused && (
+            <p className="set-error" role="note" data-testid="ai-engine-paused">
+              Sign-in is set to never, so anyone with the address acts as you. Your subscription tools stay off until you change that in People &amp; access.
+            </p>
+          )}
           {data.engines.map((info) => (
             <CliCard
               key={info.id}

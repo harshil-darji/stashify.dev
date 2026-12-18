@@ -19,6 +19,7 @@ function baseState(): AiEngineState {
   return {
     engine: 'server',
     hasOwnKey: false,
+    cliPaused: false,
     engines: [
       { id: 'claude_cli', label: 'Claude Code', command: 'claude', installed: true, version: '2.1.0 (Claude Code)', signIn: 'Run claude in a terminal on the server, then type /login.', model: null },
       { id: 'codex_cli', label: 'Codex', command: 'codex', installed: true, version: 'codex-cli 0.80.0', signIn: 'Run codex login in a terminal on the server.', model: 'gpt-5' },
