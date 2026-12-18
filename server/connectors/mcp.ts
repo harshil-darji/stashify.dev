@@ -42,6 +42,8 @@ export async function withClient<T>(
     await client.connect(transport, { signal: opts.signal, timeout: Math.min(timeoutMs, LIST_TIMEOUT_MS) });
     return await fn(client);
   } finally {
+    // Let a stateful server drop its session now instead of waiting for it to time out.
+    if (transport.sessionId) await transport.terminateSession().catch(() => { /* best effort */ });
     await client.close().catch(() => { /* already closed */ });
   }
 }
