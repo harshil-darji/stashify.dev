@@ -34,6 +34,13 @@ export function threadWith(page: Page, text: string | RegExp): Locator {
   return threads(page).filter({ hasText: text });
 }
 
+/** Open a collapsed thread card (a collapsed card shows only the AI's opening messages). */
+export async function openThread(thread: Locator): Promise<void> {
+  if ((await thread.getAttribute('aria-current')) === 'true') return;
+  await thread.click({ position: { x: 12, y: 12 } });
+  await expect(thread).toHaveAttribute('aria-current', 'true');
+}
+
 /** The anchor decoration(s) over a quote. */
 export function anchorFor(page: Page, quote: string): Locator {
   return page.locator(sel.anchor).filter({ hasText: quote.slice(0, 40) });
