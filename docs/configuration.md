@@ -92,3 +92,5 @@ For full web results from every engine, set `SEARCH_PROVIDER=brave` with `BRAVE_
 
 Search only runs for a question when the Web toggle is on; turning it on is always the writer's choice.
 
+![The side chat with Web on, citing pages found by Claude Code's own web search](screenshots/web-search.png)
+

@@ -440,6 +440,52 @@ test.describe('screenshots: AI engine', () => {
   });
 });
 
+// Web search with no setup: SEARCH_PROVIDER left empty, Claude Code (the fake CLI) as the AI, so
+// its own web search finds the sources. Made-up pages on example.com; no network.
+test.describe('screenshots: web search', () => {
+  test('side chat answers with sources from the AI tool\'s own web search', async ({ browser }) => {
+    const srv = await startAppServer({
+      ...cliToolsEnv(['claude']),
+      AI_PROVIDER: 'none',
+      SEARCH_PROVIDER: '',
+      // Never asked here (the tool's search answers), but never the real Wikipedia either.
+      WIKIPEDIA_API_URL: 'http://127.0.0.1:9/w/api.php',
+      FAKE_CLI_VERSION: '2.1.0',
+      FAKE_CLI_REPLY: 'No. Astronauts say the wall cannot be picked out by eye even from low orbit [1], and from the Moon no human structure is visible at all [2]. Worth rewording that line in your notes.',
+      FAKE_CLI_SEARCH_FIXTURE: join(process.cwd(), 'tests', 'harness', 'fixtures', 'claude-websearch.jsonl'),
+    });
+    const ctx = await browser.newContext({ baseURL: srv.baseURL, reducedMotion: 'reduce', colorScheme: 'light', viewport: { width: 1280, height: 800 } });
+    try {
+      const page = await ctx.newPage();
+      await page.request.post(ROUTES.auth.devLogin, { data: { email: 'juno.park@example.com', name: 'Juno Park' } });
+      await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
+      const created = await page.request.post(ROUTES.notes, {
+        data: { title: 'Great Wall trip', markdown: ['## Things to check', '', 'The Great Wall is the only building you can see from the Moon.', '', '- Book the Mutianyu cable car', '- Pack walking shoes'].join('\n') },
+      });
+      const id = ((await created.json()) as { note: { id: string } }).note.id;
+      await page.goto(PAGES.note(id));
+      await editorReady(page);
+      await expect.poll(async () => (await (await page.request.get(ROUTES.aiStatus)).json()).provider, { timeout: 10_000 }).toBe('cli:claude');
+      await page.locator(sel.chatButton).click();
+      await expect(page.locator(sel.chatPanel)).toBeVisible();
+      const web = page.locator('[data-testid="chat-web"]');
+      await expect(web).toBeEnabled();
+      await web.check();
+      await page.locator(sel.chatInput).fill('Is that true about the Moon?');
+      await page.locator(sel.chatInput).press('Enter');
+      const answer = page.locator(`${sel.chatPanel} ${sel.chatMessage}[data-author="ai"]`).last();
+      await expect(answer.locator('[data-testid="thread-sources"] a')).toHaveCount(2, { timeout: 20_000 });
+      await expect(page.locator(sel.chatPanel).getByRole('button', { name: /^stop/i })).toBeHidden({ timeout: 15_000 });
+      await expect(web).toBeChecked();
+      await page.locator(sel.title).click(); // move the caret out of the body
+      await shot(page, 'web-search', { fullPage: false });
+    } finally {
+      await ctx.close();
+      await srv.stop();
+    }
+  });
+});
+
 // Settings › People & access › When to ask for sign-in, on a fresh server (no dev login).
 test.describe('screenshots: sign-in mode', () => {
   test('when to ask for sign-in', async ({ browser }) => {

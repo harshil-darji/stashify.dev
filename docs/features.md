@@ -11,6 +11,7 @@ Taken by the e2e smoke run (`npx playwright test e2e/smoke`) against the product
 | ![Welcome note with a margin question and diagram](screenshots/welcome-note.png) | ![A margin question and reply](screenshots/note-thread-reply.png) |
 | ![Side chat scoped to the note](screenshots/side-chat.png) | ![Dark mode](screenshots/note-dark.png) |
 | ![Settings](screenshots/settings.png) | ![Phone: cards under the sentence](screenshots/phone-inline-cards.png) |
+| ![Web search with no setup: the side chat cites pages found by the AI tool's own web search](screenshots/web-search.png) | |
 
 Signing in and connecting apps:
 
