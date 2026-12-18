@@ -108,22 +108,23 @@ export interface ResolvedMode {
   leftWidth: number;
 }
 
-function cardWidthFor(space: number): number {
-  return Math.min(MAX_CARD_WIDTH, Math.floor(space - MARGIN_GUTTER - EDGE_PAD));
+function cardWidthFor(space: number, maxCard: number): number {
+  return Math.min(Math.max(MIN_CARD_WIDTH, maxCard), Math.floor(space - MARGIN_GUTTER - EDGE_PAD));
 }
 
 /**
  * Decide how threads are shown. 'marks' wins at every width (a mark opens a popover card).
  * Otherwise the margin is used when the viewport is wide enough AND there is real room beside
- * the column; when there isn't, cards go inline so nothing is ever clipped.
+ * the column; when there isn't, cards go inline so nothing is ever clipped. `maxCard` is the
+ * card width the person dragged the margin to (cards never grow past the room there is).
  */
-export function resolveMode(placement: Placement, space: MarginSpace): ResolvedMode {
+export function resolveMode(placement: Placement, space: MarginSpace, maxCard = MAX_CARD_WIDTH): ResolvedMode {
   if (placement === 'marks') return { mode: 'marks', sides: 'right', rightWidth: 0, leftWidth: 0 };
-  const rightWidth = cardWidthFor(space.right);
+  const rightWidth = cardWidthFor(space.right, maxCard);
   if (space.viewport < INLINE_BELOW || rightWidth < MIN_CARD_WIDTH) {
     return { mode: 'inline', sides: 'right', rightWidth: 0, leftWidth: 0 };
   }
-  const leftWidth = cardWidthFor(space.left);
+  const leftWidth = cardWidthFor(space.left, maxCard);
   if (placement === 'both' && space.viewport >= BOTH_FROM && leftWidth >= MIN_CARD_WIDTH) {
     return { mode: 'margin', sides: 'both', rightWidth, leftWidth };
   }

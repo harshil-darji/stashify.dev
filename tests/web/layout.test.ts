@@ -225,6 +225,13 @@ describe('resolveMode', () => {
     expect(r.rightWidth).toBeLessThanOrEqual(264);
     expect(r.rightWidth).toBeLessThanOrEqual(300 - 40 - 16);
   });
+  it('lets the person widen the cards up to the room there is, never below the minimum', () => {
+    const roomy = { viewport: 1600, left: 500, right: 500 };
+    expect(resolveMode('right', roomy, 380).rightWidth).toBe(380);
+    expect(resolveMode('right', roomy, 600).rightWidth).toBe(500 - 40 - 16);
+    expect(resolveMode('right', roomy, 120).rightWidth).toBe(200);
+    expect(resolveMode('both', roomy, 320)).toMatchObject({ sides: 'both', leftWidth: 320, rightWidth: 320 });
+  });
 });
 
 describe('connectorPath', () => {
