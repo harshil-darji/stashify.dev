@@ -120,7 +120,7 @@ test.describe('screenshots', () => {
     await signIn({ email: 'lee.park@example.com', name: 'Lee Park' });
     await api.patchSettings({ displayName: 'Lee Park' });
     await page.request.post(ROUTES.memory, { data: { text: 'I teach 9th grade biology.' } });
-    await page.goto(PAGES.settings());
+    await page.goto(PAGES.settings('customize'));
     await expect(page.locator('[data-testid="settings-dialog"]').or(page.getByRole('dialog')).first()).toBeVisible();
     await shot(page, 'settings');
   });
@@ -250,7 +250,7 @@ test.describe('screenshots: sign-in and devices', () => {
   });
 });
 
-// Settings › Profile › AI engine, with Plush's fake CLI standing in for Claude Code and Codex
+// Settings › AI › AI engine, with Plush's fake CLI standing in for Claude Code and Codex
 // (tests/harness/fake-cli.mjs) and every other tool missing. Made-up owner and versions.
 test.describe('screenshots: AI engine', () => {
   test('owner picks their own command-line tool', async ({ browser }) => {
@@ -264,8 +264,10 @@ test.describe('screenshots: AI engine', () => {
       const page = await ctx.newPage();
       await page.request.post(ROUTES.auth.devLogin, { data: { email: 'mara.quill@example.com', name: 'Mara Quill' } });
       await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
-      await page.goto(PAGES.settings('profile'));
+      await page.goto(PAGES.settings('ai'));
       await expect(page.getByTestId('ai-engine')).toBeVisible();
+      await roomySettings(page, 1100);
+      await shotOf(page, '[data-testid="settings-dialog"]', 'settings-ai-section');
       await page.getByTestId('ai-engine-model-cli:claude').fill('sonnet');
       await page.getByTestId('ai-engine-test-cli:claude').click();
       await expect(page.getByTestId('ai-engine-result-cli:claude')).toContainText('OK.');

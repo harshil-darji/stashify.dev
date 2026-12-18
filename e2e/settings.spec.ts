@@ -75,7 +75,7 @@ test.describe('settings', () => {
 
   test('own key is saved but never shown again', async ({ page, signIn }) => {
     await signIn();
-    await page.goto(PAGES.settings('profile'));
+    await page.goto(PAGES.settings('ai'));
     await page.getByTestId('own-key-input').fill('sk-e2e-0123456789abcdefQRST');
     await page.getByTestId('own-key-save').click();
     await expect(page.getByTestId('own-key-state')).toContainText('…QRST');

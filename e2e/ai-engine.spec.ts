@@ -34,7 +34,7 @@ test.describe('AI engine', () => {
       expect(r.ok()).toBeTruthy();
       await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
 
-      await page.goto(PAGES.settings('profile'));
+      await page.goto(PAGES.settings('ai'));
       const row = page.getByTestId('ai-engine');
       await expect(row).toBeVisible();
       await expect(page.getByText(AI_ENGINE_EXPLAINER)).toBeVisible();
@@ -70,7 +70,7 @@ test.describe('AI engine', () => {
     }
   });
 
-  test('members see no AI engine row and cannot use the routes', async ({ browser }) => {
+  test('members see who picks the AI and cannot use the routes', async ({ browser }) => {
     const ctx = await browser.newContext({ baseURL: srv.baseURL });
     try {
       const page = await ctx.newPage();
@@ -79,9 +79,47 @@ test.describe('AI engine', () => {
       await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
       expect((await page.request.get(AI_ENGINE_ROUTES.engine)).status()).toBe(403);
       expect((await page.request.post(AI_ENGINE_ROUTES.test, { data: { engine: 'cli:claude' } })).status()).toBe(403);
-      await page.goto(PAGES.settings('profile'));
+      await page.goto(PAGES.settings('ai'));
       await expect(page.getByTestId('own-key-save')).toBeVisible();
+      await expect(page.getByTestId('ai-engine-member')).toBeVisible();
       await expect(page.getByTestId('ai-engine')).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+// No AI set up on the server at all: the owner's signed-in Claude Code answers without a trip to
+// Settings, and Settings › AI shows it chosen.
+test.describe('AI engine with nothing set up', () => {
+  let bare: AppServer;
+  test.beforeAll(async () => {
+    bare = await startAppServer({
+      ...cliToolsEnv(['claude', 'codex']),
+      AI_PROVIDER: 'none',
+      FAKE_CLI_VERSION: '1.0.0',
+      FAKE_CLI_REPLY: JSON.stringify({ say: true, notes: [{ quote: SENTENCE, kind: 'question', text: QUESTION }] }),
+    });
+  });
+  test.afterAll(async () => { await bare?.stop(); });
+
+  test("the owner's signed-in Claude Code turns on by itself", async ({ browser }) => {
+    const ctx = await browser.newContext({ baseURL: bare.baseURL });
+    try {
+      const page = await ctx.newPage();
+      expect((await page.request.post(ROUTES.auth.devLogin, { data: { email: 'owner-bare@example.com', name: 'Owner' } })).ok()).toBeTruthy();
+      await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
+
+      const created = await page.request.post(ROUTES.notes, { data: { title: 'Lighthouses', markdown: '' } });
+      const id = ((await created.json()) as { note: { id: string } }).note.id;
+      await page.goto(PAGES.note(id));
+      await editorReady(page);
+      await typeAtEnd(page, SENTENCE);
+      await expect(page.locator(sel.thread)).toHaveCount(1, { timeout: 15_000 });
+      await expect(page.locator(sel.aiText).first()).toContainText(QUESTION);
+
+      await page.goto(PAGES.settings('ai'));
+      await expect(page.getByTestId('ai-engine-cli:claude')).toBeChecked();
     } finally {
       await ctx.close();
     }
