@@ -96,6 +96,24 @@ export function updateThought(ctx: Ctx, userId: string, id: string, patch: { sta
   return getThought(ctx, userId, id);
 }
 
+/** Set one status on many threads of one note. Ids that aren't this user's threads on this
+ *  note are skipped. Returns the threads that changed. */
+export function setThoughtsStatus(ctx: Ctx, userId: string, noteId: string, ids: string[], status: ThoughtStatus): Thought[] {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return [];
+  const now = ctx.now();
+  const marks = unique.map(() => '?').join(',');
+  const where = `user_id = ? AND note_id = ? AND status <> ? AND id IN (${marks})`;
+  const rows = ctx.db.prepare(`SELECT id FROM thoughts WHERE ${where}`).all(userId, noteId, status, ...unique) as { id: string }[];
+  if (rows.length === 0) return [];
+  ctx.db.prepare(`UPDATE thoughts SET status = ?, updated_at = ? WHERE ${where}`).run(status, now, userId, noteId, status, ...unique);
+  const changed = rows.map((r) => r.id);
+  const got = ctx.db
+    .prepare(`SELECT * FROM thoughts WHERE user_id = ? AND id IN (${changed.map(() => '?').join(',')}) ORDER BY created_at, rowid`)
+    .all(userId, ...changed) as unknown as ThoughtRow[];
+  return hydrate(ctx, got);
+}
+
 export function deleteThought(ctx: Ctx, userId: string, id: string): boolean {
   const r = ctx.db.prepare('DELETE FROM thoughts WHERE id = ? AND user_id = ?').run(id, userId);
   return Number(r.changes) > 0;

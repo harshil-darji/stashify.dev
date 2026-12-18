@@ -239,6 +239,8 @@ const probes: Probe[] = [
   { route: 'noteText', name: 'GET text of her deleted note', method: 'GET', path: () => ROUTES.noteText(s.deletedNote) },
   // thoughts
   { route: 'noteThoughts', name: 'GET thoughts of her note', method: 'GET', path: () => ROUTES.noteThoughts(s.note) },
+  { route: 'noteThoughtsStatus', name: 'POST dismiss all on her note', method: 'POST', path: () => ROUTES.noteThoughtsStatus(s.note), body: () => ({ ids: [s.thought], status: 'dismissed' }) },
+  { route: 'noteThoughtsStatus', name: 'POST dismiss all on my note with her thread id', method: 'POST', expect: 'ok', path: () => ROUTES.noteThoughtsStatus(s.bobNote), body: () => ({ ids: [s.thought], status: 'dismissed' }), check: (_st, j) => expect(j?.thoughts).toEqual([]) },
   { route: 'thought', name: 'PATCH thought', method: 'PATCH', path: () => ROUTES.thought(s.thought), body: () => ({ status: 'dismissed', pinned: true }) },
   { route: 'thought', name: 'DELETE thought', method: 'DELETE', path: () => ROUTES.thought(s.thought) },
   { route: 'thoughtToNote', name: 'POST thought to-note', method: 'POST', path: () => ROUTES.thoughtToNote(s.thought), body: () => ({}) },

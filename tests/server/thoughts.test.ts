@@ -97,6 +97,62 @@ describe('thought routes', () => {
     const { thoughtId } = seed(alice.userId);
     expect((await t.anon.patch(`/api/thoughts/${thoughtId}`, { status: 'resolved' })).status).toBe(401);
   });
+
+  describe('many at once (POST /api/notes/:id/thoughts/status)', () => {
+    function three(): { noteId: string; ids: string[]; elsewhere: string } {
+      const { noteId, thoughtId } = seed(alice.userId);
+      const b = insertThought(t.ctx, alice.userId, { noteId, kind: 'remark', origin: 'read', quote: 'sky', blockId: 'b1' });
+      const c = insertThought(t.ctx, alice.userId, { noteId, kind: 'question', origin: 'read', quote: 'green', blockId: 'b1' });
+      const other = seed(alice.userId);
+      return { noteId, ids: [thoughtId, b, c], elsewhere: other.thoughtId };
+    }
+
+    it('dismisses the given threads and returns the ones that changed', async () => {
+      const { noteId, ids } = three();
+      const res = await alice.post(`/api/notes/${noteId}/thoughts/status`, { ids: ids.slice(0, 2), status: 'dismissed' });
+      expect(res.status).toBe(200);
+      const changed = res.body.thoughts as Thought[];
+      expect(changed.map((x) => x.id)).toEqual(ids.slice(0, 2));
+      expect(changed.every((x) => x.status === 'dismissed')).toBe(true);
+      expect(changed[0].messages).toHaveLength(2);
+      const now = listThoughts(t.ctx, alice.userId, noteId);
+      expect(now.map((x) => x.status)).toEqual(['dismissed', 'dismissed', 'open']);
+    });
+
+    it('resolves, then reopens for Undo, and skips threads already in that state', async () => {
+      const { noteId, ids } = three();
+      expect((await alice.post(`/api/notes/${noteId}/thoughts/status`, { ids, status: 'resolved' })).body.thoughts).toHaveLength(3);
+      expect((await alice.post(`/api/notes/${noteId}/thoughts/status`, { ids, status: 'resolved' })).body.thoughts).toHaveLength(0);
+      const undo = await alice.post(`/api/notes/${noteId}/thoughts/status`, { ids, status: 'open' });
+      expect((undo.body.thoughts as Thought[]).map((x) => x.status)).toEqual(['open', 'open', 'open']);
+    });
+
+    it('leaves pinned state alone', async () => {
+      const { noteId, ids } = three();
+      t.ctx.db.prepare('UPDATE thoughts SET pinned = 1 WHERE id = ?').run(ids[1]);
+      await alice.post(`/api/notes/${noteId}/thoughts/status`, { ids, status: 'dismissed' });
+      expect(listThoughts(t.ctx, alice.userId, noteId)[1]).toMatchObject({ status: 'dismissed', pinned: true });
+    });
+
+    it("never touches another note's or another user's threads", async () => {
+      const { noteId, ids, elsewhere } = three();
+      const bobs = seed(bob.userId);
+      const res = await alice.post(`/api/notes/${noteId}/thoughts/status`, { ids: [ids[0], elsewhere, bobs.thoughtId], status: 'dismissed' });
+      expect((res.body.thoughts as Thought[]).map((x) => x.id)).toEqual([ids[0]]);
+      expect(listThoughts(t.ctx, bob.userId, bobs.noteId)[0].status).toBe('open');
+      expect((await bob.post(`/api/notes/${noteId}/thoughts/status`, { ids, status: 'dismissed' })).status).toBe(404);
+    });
+
+    it('rejects bad requests with 400', async () => {
+      const { noteId, ids } = three();
+      const url = `/api/notes/${noteId}/thoughts/status`;
+      expect((await alice.post(url, { ids: [], status: 'dismissed' })).status).toBe(400);
+      expect((await alice.post(url, { ids, status: 'gone' })).status).toBe(400);
+      expect((await alice.post(url, { ids })).status).toBe(400);
+      expect((await alice.post(url, { ids, status: 'open', pinned: false })).status).toBe(400);
+      expect((await alice.post(url, { ids: Array.from({ length: 501 }, (_, i) => `x${i}`), status: 'open' })).status).toBe(400);
+    });
+  });
 });
 
 describe('threadToMarkdown', () => {

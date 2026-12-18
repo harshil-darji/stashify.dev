@@ -108,6 +108,8 @@ export interface SearchResponse { results: { noteId: ID; title: string; snippet:
 export interface ThoughtList { thoughts: Thought[] }
 export interface ThoughtPatch { status?: ThoughtStatus; pinned?: boolean }
 export interface ThoughtResponse { thought: Thought }
+/** Change many of one note's threads at once (Resolve all, Dismiss all, and their Undo). */
+export interface ThoughtBulkStatus { ids: ID[]; status: ThoughtStatus }
 
 // ---------- chat ----------
 export interface ChatHistory { messages: ChatMessage[] }
@@ -172,6 +174,7 @@ export const ROUTES = {
   noteDuplicate: (id: ID) => `/api/notes/${id}/duplicate`,
   noteRestore: (id: ID) => `/api/notes/${id}/restore`, // undo a delete (POST)
   noteThoughts: (id: ID) => `/api/notes/${id}/thoughts`,
+  noteThoughtsStatus: (id: ID) => `/api/notes/${id}/thoughts/status`, // POST ThoughtBulkStatus -> ThoughtList (the changed ones)
   noteChat: (id: ID) => `/api/notes/${id}/chat`,
   noteShare: (id: ID) => `/api/notes/${id}/share`,
   search: '/api/search', // GET ?q=

@@ -6,13 +6,17 @@ import type { NoteWithState, ThoughtList, ThoughtResponse } from '../../shared/a
 import { badRequest, currentUser, h, notFound, type Ctx } from '../lib/http';
 import { getOwnedNote, rowToNoteMeta } from '../notes/access';
 import { createNote } from '../notes/create';
-import { deleteThought, getThought, listThoughts, updateThought } from '../thoughts/repo';
+import { deleteThought, getThought, listThoughts, setThoughtsStatus, updateThought } from '../thoughts/repo';
 import { threadNoteTitle, threadToMarkdown } from '../thoughts/toNote';
 
 const patchSchema = z
   .object({ status: z.enum(['open', 'resolved', 'dismissed']).optional(), pinned: z.boolean().optional() })
   .strict()
   .refine((p) => p.status !== undefined || p.pinned !== undefined, 'nothing to change');
+
+const bulkSchema = z
+  .object({ ids: z.array(z.string().min(1).max(64)).min(1).max(500), status: z.enum(['open', 'resolved', 'dismissed']) })
+  .strict();
 
 export function thoughtsRouter(ctx: Ctx): Router {
   const r = Router();
@@ -21,6 +25,16 @@ export function thoughtsRouter(ctx: Ctx): Router {
     const user = currentUser(res);
     const note = getOwnedNote(ctx, user.id, String(req.params.id));
     const body: ThoughtList = { thoughts: listThoughts(ctx, user.id, note.id) };
+    res.json(body);
+  }));
+
+  // Resolve all / Dismiss all, and their Undo. Only this note's threads change.
+  r.post(ROUTES.noteThoughtsStatus(':id'), h((req, res) => {
+    const user = currentUser(res);
+    const note = getOwnedNote(ctx, user.id, String(req.params.id));
+    const p = bulkSchema.safeParse(req.body);
+    if (!p.success) throw badRequest('Send ids (1 to 500 thread ids) and a status (open, resolved, dismissed).');
+    const body: ThoughtList = { thoughts: setThoughtsStatus(ctx, user.id, note.id, p.data.ids, p.data.status) };
     res.json(body);
   }));
 
