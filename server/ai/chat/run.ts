@@ -129,7 +129,7 @@ export async function runChatTurn(ctx: Ctx, sse: SseWriter, input: ChatTurnInput
   let webBody: string | undefined;
   if (webOn) {
     const offset = sourceOffset(earlier);
-    const found = await webSearch(ctx, req.text, { limit: 5, signal: sse.signal });
+    const found = await webSearch(ctx, req.text, { limit: 5, signal: sse.signal, provider });
     newSources = found.map((s, i) => ({ ...s, n: offset + i + 1 }));
     const output = newSources.length ? formatSources(newSources) : 'No results.';
     const tr: ToolResult = { tool: 'web_search', input: req.text.slice(0, 500), output, at };

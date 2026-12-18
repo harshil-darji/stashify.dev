@@ -34,11 +34,18 @@ export interface Config {
     mockDelayMs: number;
   };
   search: {
-    provider: 'none' | 'searxng' | 'brave' | 'wikipedia' | 'mock';
+    /**
+     * SEARCH_PROVIDER. 'auto' (the default, when unset or empty): the owner's command-line AI
+     * tool searches when it has its own web search (Claude Code, Codex), else Wikipedia.
+     * 'off' reads as 'none'.
+     */
+    provider: 'auto' | 'none' | 'searxng' | 'brave' | 'wikipedia' | 'mock';
     searxngUrl: string;
     braveKey: string;
     /** WIKIPEDIA_API_URL: the MediaWiki api.php the keyless search uses (English Wikipedia by default). */
     wikipediaUrl?: string;
+    /** SEARCH_CLI_TIMEOUT_MS: how long a search turn through a command-line AI tool may take. */
+    cliTimeoutMs?: number;
   };
   tts: { model: string | null; voices: string[] };
   maxUploadBytes: number;
@@ -151,6 +158,12 @@ function parseTrustedHosts(v: string | undefined): string[] {
   return out;
 }
 
+/** SEARCH_PROVIDER: 'auto' when unset or empty; 'off' is another word for 'none'. */
+function searchProvider(env: NodeJS.ProcessEnv): Config['search']['provider'] {
+  const v = oneOf(env, 'SEARCH_PROVIDER', ['auto', 'none', 'off', 'searxng', 'brave', 'wikipedia', 'mock'] as const, 'auto');
+  return v === 'off' ? 'none' : v;
+}
+
 /** WIKIPEDIA_API_URL: an http(s) MediaWiki api.php address; English Wikipedia when unset. */
 function wikipediaApiUrl(v: string | undefined): string {
   if (v === undefined) return WIKIPEDIA_DEFAULT_API_URL;
@@ -241,10 +254,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       mockDelayMs: int(env, 'AI_MOCK_DELAY_MS', 0),
     },
     search: {
-      provider: oneOf(env, 'SEARCH_PROVIDER', ['none', 'searxng', 'brave', 'wikipedia', 'mock'] as const, 'none'),
+      provider: searchProvider(env),
       searxngUrl: (str(env, 'SEARXNG_URL') ?? '').replace(/\/+$/, ''),
       braveKey: str(env, 'BRAVE_API_KEY') ?? '',
       wikipediaUrl: wikipediaApiUrl(str(env, 'WIKIPEDIA_API_URL')),
+      cliTimeoutMs: int(env, 'SEARCH_CLI_TIMEOUT_MS', 60000, 1),
     },
     tts: {
       model: str(env, 'TTS_MODEL') ?? null,

@@ -364,7 +364,7 @@ describe('config', () => {
     expect(c.port).toBe(8787);
     expect(c.ai.monthlyLimit).toBeNull();
     expect(c.ai.model).toBe('gpt-4o-mini');
-    expect(c.search.provider).toBe('none');
+    expect(c.search.provider).toBe('auto');
     expect(c.ai.provider).toBe('openai'); // inferred from OPENAI_BASE_URL
     expect(c.ai.baseUrl).toBe('http://localhost:11434/v1');
     expect(c.publicUrl).toBe('https://notes.example.com');

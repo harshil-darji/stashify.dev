@@ -99,7 +99,7 @@ export function webWanted(env: TaskEnv, req: AiRequest): boolean {
 export async function maybeSearch(env: TaskEnv, req: AiRequest, query: string): Promise<Source[]> {
   if (!webWanted(env, req) || !query.trim()) return [];
   try {
-    return await webSearch(env.ctx, query.trim().slice(0, 300), { limit: 5, signal: env.signal });
+    return await webSearch(env.ctx, query.trim().slice(0, 300), { limit: 5, signal: env.signal, provider: env.provider });
   } catch {
     return [];
   }

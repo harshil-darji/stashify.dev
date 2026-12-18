@@ -1,5 +1,6 @@
 // OWNER: S04 ai-provider. Frozen contract used by S05 (tasks), S11 (chat), S18 (tts).
 import type { CliEngine } from '../../../shared/aiEngine';
+import type { RawResult } from '../../search/normalize';
 
 export type ContentPart =
   | { type: 'text'; text: string }
@@ -65,6 +66,10 @@ export interface AiProvider {
   speak?(text: string, voice: string, speed: number, signal?: AbortSignal): Promise<{ audio: Buffer; mime: string }>;
   /** Supports native tool calling. */
   readonly tools?: boolean;
+  /** The engine has its own web search that searchWeb() can run (a CLI tool such as Claude Code). */
+  readonly canSearchWeb?: boolean;
+  /** One web search with the engine's own search; raw results, or a ProviderError. */
+  searchWeb?(query: string, o: { limit: number; signal?: AbortSignal; timeoutMs?: number }): Promise<RawResult[]>;
 }
 
 /** Thrown for upstream failures; routes map it to 502 model_error. */
