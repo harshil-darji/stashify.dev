@@ -12,6 +12,7 @@ const TOOL_CHARS: Record<ToolResult['tool'], number> = {
   workspace_search: 2000,
   note_excerpts: 600,
   memory_write: 400,
+  connector: 2000,
 };
 
 /**

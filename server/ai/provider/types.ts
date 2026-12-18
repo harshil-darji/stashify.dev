@@ -3,9 +3,27 @@ export type ContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string } }; // data: URL
 
+export interface ToolSpec {
+  /** ^[a-zA-Z0-9_-]{1,64}$ */
+  name: string;
+  description: string;
+  /** JSON Schema object for the arguments. */
+  parameters: Record<string, unknown>;
+}
+export interface ToolCall {
+  id: string;
+  name: string;
+  /** Raw JSON text exactly as the model produced it. */
+  arguments: string;
+}
+
 export interface ChatMsg {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';      // 'tool' added
   content: string | ContentPart[];
+  /** assistant only: the calls this message made. */
+  toolCalls?: ToolCall[];
+  /** tool only: which call this answers. */
+  toolCallId?: string;
 }
 
 export interface CompletionRequest {
@@ -15,6 +33,8 @@ export interface CompletionRequest {
   maxTokens?: number;
   temperature?: number;
   signal?: AbortSignal;
+  tools?: ToolSpec[];
+  toolChoice?: 'auto' | 'none';
 }
 
 export interface TokenUsage { inputTokens: number; outputTokens: number }
@@ -23,6 +43,10 @@ export interface CompletionResult {
   text: string;
   usage: TokenUsage;
   model: string;
+  toolCalls?: ToolCall[];
+  finishReason?: 'stop' | 'length' | 'tool_calls' | 'other';
+  /** The endpoint rejected `tools`; the provider retried without them. */
+  toolsUnsupported?: boolean;
 }
 
 export type StreamChunk = { type: 'delta'; text: string } | { type: 'done'; result: CompletionResult };
@@ -36,6 +60,8 @@ export interface AiProvider {
   stream(req: CompletionRequest): AsyncIterable<StreamChunk>;
   /** Optional server TTS (OpenAI-compatible /audio/speech). */
   speak?(text: string, voice: string, speed: number, signal?: AbortSignal): Promise<{ audio: Buffer; mime: string }>;
+  /** Supports native tool calling. */
+  readonly tools?: boolean;
 }
 
 /** Thrown for upstream failures; routes map it to 502 model_error. */
