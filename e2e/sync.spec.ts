@@ -74,6 +74,16 @@ test.describe('sync', () => {
     // Reload with the server still unreachable for saves: the page shell and the stale note load,
     // but every sync fails, so the text can only come from IndexedDB.
     await page.route('**/api/notes/*/sync', (route) => route.abort('internetdisconnected'));
+    // The page makes a last-chance push as it unloads (a keepalive fetch on pagehide). Playwright
+    // can't stop a request sent while a document unloads (page.route, context.route and setOffline
+    // all miss it), so fail /sync in this document at fetch() itself, the way a dead network would.
+    await page.evaluate(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        return /\/api\/notes\/[^/]+\/sync/.test(url) ? Promise.reject(new TypeError('Failed to fetch')) : realFetch(input, init);
+      };
+    });
     await context.setOffline(false);
     page.once('dialog', (d) => void d.accept()); // the leave-page guard may ask; leaving is safe
     await page.reload();
