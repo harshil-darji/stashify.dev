@@ -3,7 +3,9 @@
 //   DELETE /api/notes/:id/chat                      -> {ok}
 //   POST   /api/notes/:id/chat                      -> SSE AiStreamEvent (start, tool*, sources?, delta*, memory?, done)
 //   POST   /api/notes/:id/chat/:messageId/pin       -> ThoughtResponse (S11 addition: pin an answer into the margin)
+//   POST   /api/notes/:id/chat/tool-calls/:callId   -> SSE on the same AI message (start, tool, sources, delta, approval, done)
 // Errors before the stream opens are JSON (AiErrorBody): 400, 404, 429 limit, 503 ai_unavailable.
+// Deciding an app call also answers 409 args_changed / already_decided and 410 approval_expired.
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, badRequest, currentUser, h, notFound, type Ctx } from '../lib/http';
@@ -16,7 +18,8 @@ import { getThought, insertThought, addThoughtMessage, updateThought } from '../
 import type { ChatHistory, ThoughtResponse } from '../../shared/api';
 import type { ChatRequest } from '../../shared/ai';
 import { chatIdTaken, clearChat, getChatMessage, insertChatMessage, listChat } from '../ai/chat/repo';
-import { runChatTurn } from '../ai/chat/run';
+import { resumeChatTurn, runChatTurn } from '../ai/chat/run';
+import { decideToolCall, expirePendingForNote } from '../ai/chat/approvals';
 
 export const CHAT_TEXT_MAX = 8000;
 export const CHAT_NOTE_MAX = 3_000_000;
@@ -44,6 +47,11 @@ const chatSchema = z.object({
   timeZone: z.string().max(64).optional(),
 });
 
+const decisionSchema = z.object({
+  decision: z.enum(['approve', 'deny']),
+  argsHash: z.string().regex(/^[0-9a-f]{64}$/, 'Invalid argsHash.'),
+});
+
 const pinSchema = z.object({
   quote: z.string().trim().min(1).max(PIN_QUOTE_MAX),
   blockId: z.string().max(128).nullable().optional(),
@@ -69,6 +77,7 @@ export function chatRouter(ctx: Ctx): Router {
   r.delete('/api/notes/:id/chat', h((req, res) => {
     const user = currentUser(res);
     const note = getOwnedNote(ctx, user.id, String(req.params.id));
+    expirePendingForNote(ctx, user.id, note.id);
     clearChat(ctx, user.id, note.id);
     res.json({ ok: true });
   }));
@@ -82,12 +91,38 @@ export function chatRouter(ctx: Ctx): Router {
     const provider = getProvider(ctx, user.id);
     if (!provider) throw new HttpError(503, 'ai_unavailable', 'The AI is not available right now. Your writing still saves as usual.');
 
+    // A new message supersedes any app call still waiting for a decision on this note.
+    expirePendingForNote(ctx, user.id, note.id);
     const userMessage = insertChatMessage(ctx, user.id, { id: body.id, noteId: note.id, author: 'user', text: body.text });
     const aiMessageId = newId();
     const sse = openSse(res);
     sse.send({ type: 'start', requestId: body.id, messageId: aiMessageId });
     try {
       await runChatTurn(ctx, sse, { user, note, req: body, provider, userMessage, aiMessageId });
+    } catch (e) {
+      console.error('[chat]', e instanceof Error ? e.message : e);
+      sse.send({ type: 'error', error: { error: 'model_error', message: 'Something went wrong while answering.' } });
+    } finally {
+      sse.close();
+    }
+  }));
+
+  // Allow or decline one app call. Checked before the stream opens; what runs is the stored copy
+  // of the arguments, bound to the hash the writer was shown.
+  r.post('/api/notes/:id/chat/tool-calls/:callId', h(async (req, res) => {
+    const user = currentUser(res);
+    const note = getOwnedNote(ctx, user.id, String(req.params.id));
+    const callId = String(req.params.callId);
+    if (!isValidId(callId)) throw notFound('That app request was not found.');
+    const body = parse(decisionSchema, req.body);
+    const provider = getProvider(ctx, user.id);
+    if (!provider) throw new HttpError(503, 'ai_unavailable', 'The AI is not available right now. Your writing still saves as usual.');
+    const call = decideToolCall(ctx, user.id, note.id, callId, body);
+
+    const sse = openSse(res);
+    sse.send({ type: 'start', requestId: call.id, messageId: call.message_id });
+    try {
+      await resumeChatTurn(ctx, sse, { user, noteId: note.id, provider, call });
     } catch (e) {
       console.error('[chat]', e instanceof Error ? e.message : e);
       sse.send({ type: 'error', error: { error: 'model_error', message: 'Something went wrong while answering.' } });
