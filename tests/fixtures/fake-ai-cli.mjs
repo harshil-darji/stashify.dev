@@ -7,7 +7,8 @@
 //   anything else             -> Claude Code: prompt on stdin, one JSON object on stdout
 // Behaviour comes from environment variables (Stashify passes its environment minus secrets):
 //   FAKE_CLI_BEHAVIOR  ok | auth | fail | sleep | flood | plain | child | jsonerror   (default ok)
-//   FAKE_CLI_REPLY     the answer text (default: "OK" when asked to reply with OK, else "Fake answer.")
+//   FAKE_CLI_REPLY     the answer text (default "Fake answer."; a prompt asking to reply with OK always gets OK)
+//   FAKE_CLI_VERSION   what --version prints
 //   FAKE_CLI_SLEEP_MS  how long "sleep" and "child" wait (default 30000)
 //   FAKE_CLI_LOG       append one JSON line per run: argv, cwd, stdin, secrets seen, times, pids
 import { appendFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ const sleepMs = Number(env.FAKE_CLI_SLEEP_MS || 30000);
 const SECRETS = ['SEALING_KEY', 'SESSION_SECRET', 'OWNER_SETUP_TOKEN', 'OPENAI_API_KEY', 'BRAVE_API_KEY', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_CLIENT_ID', 'SMTP_PASS', 'SMTP_USER'];
 
 if (argv[0] === '--version') {
-  process.stdout.write('fake-cli 1.2.3 (test double)\n');
+  process.stdout.write(`${env.FAKE_CLI_VERSION || 'fake-cli 1.2.3 (test double)'}\n`);
   process.exit(0);
 }
 
@@ -52,7 +53,8 @@ function log(extra = {}) {
   }) + '\n');
 }
 
-const reply = env.FAKE_CLI_REPLY ?? (/Reply with OK/.test(prompt) ? 'OK' : 'Fake answer.');
+// The settings Test always gets OK, so one server can test and then answer real tasks.
+const reply = /Reply with OK/.test(prompt) ? 'OK' : env.FAKE_CLI_REPLY ?? 'Fake answer.';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 switch (behavior) {
