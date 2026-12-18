@@ -1,4 +1,5 @@
 // OWNER: S10 note-header. Row above the title: persona picker · goal ("Steer") · mode picker
+// · margin menu (Resolve all, Dismiss all, Clear and go quiet; only while notes are open)
 // (reads along / stays quiet) · Co-writer toggle (it may write when asked) · Voice toggle · Web toggle · Share (opens ShareDialog, S16)
 // · overflow (copy, export, only my words, duplicate, move to folder, delete).
 // Faded until hover/focus. Every choice is saved on the note (PATCH /api/notes/:id), except
@@ -11,6 +12,7 @@ import { ShareDialog } from '../share/ShareDialog';
 import type { NoteMeta } from '../../../shared/types';
 import { HDR } from './copy';
 import { GoalEditor } from './GoalEditor';
+import { MarginMenu } from './MarginMenu';
 import { ModePicker } from './ModePicker';
 import { OverflowMenu } from './OverflowMenu';
 import { PersonaPicker } from './PersonaPicker';
@@ -60,6 +62,11 @@ export function NoteHeader(props: { note: NoteMeta }) {
         />
         <GoalEditor noteId={id} value={meta.goal} onSave={(goal) => void updateNoteMeta(id, { goal }, { goal: meta.goal })} />
         <ModePicker value={meta.readMode} onChange={(readMode) => void updateNoteMeta(id, { readMode }, { readMode: meta.readMode })} />
+        <MarginMenu
+          noteId={id}
+          readMode={meta.readMode}
+          onReadMode={(readMode, previous) => updateNoteMeta(id, { readMode }, { readMode: previous })}
+        />
         <HeaderToggle
           testId="cowriter-toggle"
           label={HDR.cowriter}

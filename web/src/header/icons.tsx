@@ -68,3 +68,11 @@ export const Close = () => (
     <path d="M4 4l8 8M12 4l-8 8" />
   </svg>
 );
+
+/** A stack of margin notes with a tick: clear the margin. */
+export const ClearAll = () => (
+  <svg {...base}>
+    <path d="M2.5 4h7M2.5 7.5h7M2.5 11h4" />
+    <path d="M9 11.2 10.8 13 14 9.2" />
+  </svg>
+);
