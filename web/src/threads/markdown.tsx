@@ -330,6 +330,32 @@ function renderInline(nodes: Inline[], ctx: RenderCtx, keyPrefix: string): React
   });
 }
 
+const BARE_URL_RE = /https?:\/\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"*_]/gi;
+
+/**
+ * The writer's own words (thread replies, chat questions) as plain text, with bare http(s) URLs
+ * made into links. No Markdown: what they typed is shown as typed.
+ */
+export function linkifyPlain(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(BARE_URL_RE)) {
+    const at = m.index ?? 0;
+    if (at > 0 && !/[\s(]/.test(text[at - 1])) continue; // part of a longer word
+    const href = safeHref(m[0]);
+    if (!href) continue;
+    if (at > last) out.push(text.slice(last, at));
+    out.push(
+      <a key={at} href={href} target="_blank" rel="noopener noreferrer" className="ai-link">
+        {m[0]}
+      </a>,
+    );
+    last = at + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
 export function hostOf(url: string): string {
   return urlHost(url);
 }

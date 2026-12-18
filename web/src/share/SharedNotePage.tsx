@@ -7,6 +7,7 @@ import { PAGES, type PublicShare } from '../../../shared/api';
 import type { Thought } from '../../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { AiText } from '../threads/AiText';
+import { linkifyPlain } from '../threads/markdown';
 import { DiagramView } from '../diagrams/DiagramView';
 import { DocView } from './DocView';
 import { anchorThoughts, docFromYjsState, exportableThoughts, type Anchor, type Anchoring, type DocNode } from './docModel';
@@ -166,7 +167,7 @@ function NoteBody(p: { thought: Thought; showQuote?: boolean }) {
             {m.svg ? <DiagramView svg={m.svg} /> : null}
           </div>
         ) : (
-          <p key={m.id} className="shr-msg is-me">{m.text}</p>
+          <p key={m.id} className="shr-msg is-me">{linkifyPlain(m.text)}</p>
         )
       ))}
       {t.status === 'resolved' && <span className="shr-resolved">Resolved</span>}

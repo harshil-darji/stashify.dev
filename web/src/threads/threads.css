@@ -445,3 +445,15 @@
   .thread-actions,
   .thread-btn { transition: none; }
 }
+
+/* Links in the writer's own replies (bare URLs they typed). */
+.thread-user-text a,
+.chat-user-text a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.thread-user-text a:hover,
+.chat-user-text a:hover { text-decoration-color: var(--anchor); }

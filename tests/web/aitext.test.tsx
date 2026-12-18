@@ -43,7 +43,7 @@ vi.mock('../../web/src/lib/api', () => ({
 import { AiText } from '../../web/src/threads/AiText';
 import { ThreadCard } from '../../web/src/threads/ThreadCard';
 import { setThoughtStatus, togglePin } from '../../web/src/threads/actions';
-import { aiPlainText, parseInline, safeHref } from '../../web/src/threads/markdown';
+import { aiPlainText, linkifyPlain, parseInline, safeHref } from '../../web/src/threads/markdown';
 import { resetToasts } from '../../web/src/threads/toast';
 import { markStreaming } from '../../web/src/threads/streaming';
 import { initialNoteSession, noteSession, upsertThoughts } from '../../web/src/state/noteSession';
@@ -515,5 +515,23 @@ describe('ThreadCard', () => {
     expect(screen.queryByTestId('thread-reply')).toBeNull();
     expect(screen.queryByTestId('thread-resolve')).toBeNull();
     expect(screen.getByText('A')).toBeTruthy(); // shows the whole thread
+  });
+});
+
+describe('links in the writer\'s own words', () => {
+  it('makes bare http(s) URLs clickable in a new tab and keeps everything else as typed', () => {
+    const { container } = render(<p>{linkifyPlain('See https://example.org/a, and (http://example.org/b). **not bold** javascript:alert(1) x.https://no.example')}</p>);
+    const links = [...container.querySelectorAll('a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://example.org/a', 'http://example.org/b']);
+    for (const a of links) {
+      expect(a.getAttribute('target')).toBe('_blank');
+      expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+    expect(container.textContent).toBe('See https://example.org/a, and (http://example.org/b). **not bold** javascript:alert(1) x.https://no.example');
+  });
+
+  it('allows mailto in Markdown links from the model', () => {
+    const { container } = render(<AiText text={'Write to [the editor](mailto:editor@example.org).'} />);
+    expect(container.querySelector('a')?.getAttribute('href')).toBe('mailto:editor@example.org');
   });
 });

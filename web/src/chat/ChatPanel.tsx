@@ -9,6 +9,7 @@ import { sessionStore } from '../state/session';
 import { AiText } from '../threads/AiText';
 import { SourcesList } from '../threads/SourcesList';
 import { copyText } from '../threads/actions';
+import { linkifyPlain } from '../threads/markdown';
 import { DiagramView } from '../diagrams/DiagramView';
 import { CHAT_QUOTE_EVENT, type ChatQuoteDetail } from '../editor/events';
 import {
@@ -117,7 +118,7 @@ function AiMessage({ m, flashText, busy, resuming, deciding, onDecide }: {
 function UserMessage({ m }: { m: ChatMessage }) {
   return (
     <div className="chat-msg is-user" data-testid="chat-message" data-author="user">
-      <p className="chat-user-text">{m.text}</p>
+      <p className="chat-user-text">{linkifyPlain(m.text)}</p>
     </div>
   );
 }

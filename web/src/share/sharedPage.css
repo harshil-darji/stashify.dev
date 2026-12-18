@@ -128,6 +128,7 @@
 .shr-msg { margin: 0 0 6px; }
 .shr-msg.is-ai { font-family: var(--font-voice); color: var(--ai-ink); }
 .shr-msg.is-me { font-family: var(--font-user); color: var(--graphite); font-size: 14.5px; }
+.shr-msg.is-me a { color: inherit; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
 .shr-resolved { font-size: 12.5px; color: var(--faint); }
 .shr-note-quote { margin: 0 0 4px; font-size: 13.5px; color: var(--faint); border: 0; padding: 0; }
 .shr-unanchored { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--rule); }

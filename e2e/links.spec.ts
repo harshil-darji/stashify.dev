@@ -200,7 +200,7 @@ test.describe('links from the model', () => {
     await expectOpens(context, () => card.getByRole('link', { name: 'the reference' }).click(), url);
   });
 
-  test('a link in a thread reply opens', async ({ page, context, signIn, createNote, openNote }) => {
+  test('links in a thread reply, the model\'s and the writer\'s, open', async ({ page, context, signIn, createNote, openNote }) => {
     const url = 'https://example.com/reply-reading';
     await signIn();
     await openNote(await createNote({ title: 'Wall' }));
@@ -209,15 +209,19 @@ test.describe('links from the model', () => {
     await expect(card).toBeVisible({ timeout: 15_000 });
     await card.locator(sel.aiText).first().click();
     const box = page.locator(sel.threadReply);
-    await box.fill(`Where can I check? [[mock-link:${url}]]`);
+    await box.fill(`Is https://example.com/mine right? [[mock-link:${url}]]`);
     await box.press('Enter');
     await expect(card.locator(sel.aiText)).toHaveCount(2, { timeout: 15_000 });
     const link = card.locator(sel.aiText).nth(1).getByRole('link', { name: 'the reference' });
     await expect(link).toHaveAttribute('href', url);
     await expectOpens(context, () => link.click(), url);
+    // The URL in the writer's own reply opens too.
+    const mine = card.locator('.thread-user-text').getByRole('link', { name: 'https://example.com/mine' });
+    await expectSafeTarget(mine);
+    await expectOpens(context, () => mine.click(), 'https://example.com/mine');
   });
 
-  test('a link in a chat answer opens; a script link is plain words', async ({ page, context, signIn, createNote, openNote }) => {
+  test('links in chat answers and questions open; a script link is plain words', async ({ page, context, signIn, createNote, openNote }) => {
     const url = 'https://example.com/chat-reading';
     await signIn();
     await openNote(await createNote({ title: 'Tides', markdown: 'Tides follow the Moon, mostly.' }));
@@ -227,6 +231,12 @@ test.describe('links from the model', () => {
     await expect(link).toHaveAttribute('href', url);
     await expectSafeTarget(link);
     await expectOpens(context, () => link.click(), url);
+
+    // A URL the writer typed in their own question is a link too.
+    await ask(page, 'Is https://example.com/asked any good?');
+    const mine = page.locator(`${sel.chatPanel} ${sel.chatMessage}[data-author="user"]`).last().getByRole('link', { name: 'https://example.com/asked' });
+    await expectSafeTarget(mine);
+    await expectOpens(context, () => mine.click(), 'https://example.com/asked');
 
     const bad = await ask(page, 'And this one? [[mock-link:javascript:alert(1)]]');
     await expect(bad).toContainText('See the reference.');

@@ -16,7 +16,7 @@ import { ReplyBox } from './ReplyBox';
 import { OverflowMenu, type MenuItem, type OverflowMenuHandle } from './OverflowMenu';
 import { Icon } from './icons';
 import { useStreamingIds } from './streaming';
-import type { InkMode } from './markdown';
+import { linkifyPlain, type InkMode } from './markdown';
 import {
   copyThought,
   dismissWithUndo,
@@ -377,7 +377,7 @@ function MessageView({ m, ink, streaming }: { m: ThoughtMessage; ink: InkMode; s
   if (m.author === 'user') {
     return (
       <div className="thread-msg thread-msg--user" data-author="user">
-        <p className="thread-user-text">{m.text}</p>
+        <p className="thread-user-text">{linkifyPlain(m.text)}</p>
       </div>
     );
   }
