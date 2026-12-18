@@ -10,7 +10,7 @@ import { noteBlocks } from '../../notes/access';
 import { addThoughtMessage, getThought, insertThought } from '../../thoughts/repo';
 import { normalizeThreadOutput } from '../validate';
 import {
-  buildMessages, callJson, guardProvider, maybeImages, maybeSearch, noteContext, record, usageNow, webWanted,
+  buildMessages, callJson, guardProvider, unreadableReply, maybeImages, maybeSearch, noteContext, record, usageNow, webWanted,
   type StreamSink, type TaskEnv, type TaskResponse,
 } from './common';
 
@@ -68,7 +68,7 @@ export async function runThreadTask(env: TaskEnv, req: ThreadRequest, opts: Task
   const call = await guardProvider(env, req.task, web, () => callJson(env, messages, normalizeThreadOutput, { sink }));
   if (!call.value) {
     record(env, req.task, false, web, call.usage);
-    throw new HttpError(502, 'model_error', 'The AI could not answer just now. Try again in a moment.');
+    throw unreadableReply(env);
   }
   const out = call.value;
   const kind: ThoughtKind = kindFixed ?? (out.kind === 'remark' ? 'remark' : 'question');

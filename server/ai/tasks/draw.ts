@@ -4,8 +4,10 @@ import { notFound } from '../../lib/http';
 import { addThoughtMessage, getThought } from '../../thoughts/repo';
 import { normalizeDrawOutput } from '../validate';
 import { threadLines } from '../prompts/sections';
+import type { AiErrorDetail } from '../../../shared/aiError';
+import { describeModelError, unreadableReplyDetail } from '../errorDetail';
 import {
-  buildMessages, callJson, noteContext, personaVersionById, record, usageNow, type TaskEnv, type TaskResponse,
+  buildMessages, callJson, errorViewer, noteContext, personaVersionById, record, usageNow, type TaskEnv, type TaskResponse,
 } from './common';
 import type { TaskOpts } from './thread';
 
@@ -28,12 +30,16 @@ export async function runDraw(env: TaskEnv, req: DrawRequest, opts: TaskOpts = {
 
   let out: { caption: string; svg: string } | null = null;
   let usage = { inputTokens: 0, outputTokens: 0 };
+  let errorDetail: AiErrorDetail | undefined;
   try {
     const call = await callJson(tenv, messages, normalizeDrawOutput, { maxTokens: 6000, temperature: 0.3 });
     out = call.value;
     usage = call.usage;
-  } catch {
-    out = null; // provider failure: same calm message as an unusable drawing
+    if (!out) errorDetail = unreadableReplyDetail(errorViewer(tenv));
+  } catch (e) {
+    // Provider failure: same calm message as an unusable drawing, and the reason for "Details".
+    out = null;
+    errorDetail = describeModelError(e, errorViewer(tenv));
   }
   if (out) {
     addThoughtMessage(env.ctx, env.user.id, { id: opts.aiMessageId, thoughtId: thought.id, author: 'ai', text: out.caption, svg: out.svg });
@@ -42,5 +48,5 @@ export async function runDraw(env: TaskEnv, req: DrawRequest, opts: TaskOpts = {
   }
   record(tenv, 'draw', out !== null, false, usage);
   const t = getThought(env.ctx, env.user.id, thought.id);
-  return { requestId: req.requestId, said: true, thoughts: t ? [t] : [], usage: usageNow(env) };
+  return { requestId: req.requestId, said: true, thoughts: t ? [t] : [], usage: usageNow(env), ...(errorDetail ? { errorDetail } : {}) };
 }

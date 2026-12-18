@@ -650,4 +650,51 @@ describe('limits and availability', () => {
     expect(s.events.map((e) => e.type)).toEqual(['start', 'error']);
     expect((s.events[1] as { error: { error: string } }).error.error).toBe('model_error');
   });
+
+  it('a provider failure carries the error detail, JSON and streamed alike', async () => {
+    const { ProviderError } = await import('../../server/ai/provider/types');
+    const fail = () => new ProviderError('The AI service is rate limiting requests: slow down, key sk-abcdef1234567890.', 429);
+    setProviderOverride({
+      name: 'openai', model: 'gpt-x', vision: false,
+      async complete() { throw fail(); },
+      // eslint-disable-next-line require-yield
+      async *stream() { throw fail(); },
+    });
+    const id = insertNoteRow(t.ctx, bob.userId, { text: 'x' });
+    const r = await bob.post('/api/ai', readBody(id, [{ blockId: 'a', text: MOCK_FACTS[0].example }]));
+    expect(r.status).toBe(502);
+    expect(r.body).toMatchObject({
+      error: 'model_error', message: 'The AI could not answer just now. Try again in a moment.',
+      errorDetail: { engine: 'OpenAI-compatible', model: 'gpt-x', status: 429, code: 'rate_limit' },
+    });
+    expect(r.body.errorDetail.hint).toMatch(/Wait a minute/);
+    expect(JSON.stringify(r.body)).not.toContain('sk-abcdef');
+    const s = await sse(bob, { task: 'ask', requestId: rid(), noteId: id, title: '', noteText: 'x', quote: 'x', blockId: null, thoughtId: tid(), stream: true });
+    const err = (s.events[1] as Extract<AiStreamEvent, { type: 'error' }>).error;
+    expect(err.errorDetail).toMatchObject({ code: 'rate_limit', status: 429 });
+  });
+
+  it('a reply that is never valid JSON is a bad_reply detail', async () => {
+    setProviderOverride(fakeProvider(() => 'not json at all'));
+    const id = insertNoteRow(t.ctx, alice.userId, { text: 'x' });
+    const r = await alice.post('/api/ai', { task: 'ask', requestId: rid(), noteId: id, title: '', noteText: 'x', quote: 'x', blockId: null, thoughtId: tid() });
+    expect(r.status).toBe(502);
+    expect(r.body.errorDetail).toMatchObject({ code: 'bad_reply', engine: 'Mock AI' });
+  });
+
+  it('a drawing that fails says why in errorDetail', async () => {
+    const id = note(alice.userId, 'Bridges carry loads across gaps.');
+    const thoughtId = (await alice.post('/api/ai', { task: 'ask', requestId: rid(), noteId: id, title: '', noteText: 'Bridges carry loads across gaps.', quote: 'Bridges carry loads across gaps.', blockId: null, thoughtId: tid() })).body.thoughts[0].id;
+    const { ProviderError } = await import('../../server/ai/provider/types');
+    setProviderOverride({
+      name: 'openai', model: 'gpt-x', vision: false,
+      async complete() { throw new ProviderError('The AI took too long to answer.', 504, { code: 'timeout' }); },
+      // eslint-disable-next-line require-yield
+      async *stream() { throw new ProviderError('x', 500); },
+    });
+    const d = await alice.post('/api/ai', { task: 'draw', requestId: rid(), noteId: id, title: 'T', noteText: '', thoughtId });
+    expect(d.status).toBe(200);
+    expect(d.body.thoughts[0].messages.at(-1)).toMatchObject({ text: DRAW_FAILED_TEXT, svg: null });
+    expect(d.body.errorDetail).toMatchObject({ code: 'timeout', status: 504, engine: 'OpenAI-compatible' });
+  });
 });

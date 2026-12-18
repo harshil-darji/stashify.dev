@@ -16,6 +16,7 @@ import { loadImageDataUrls } from '../../assets/store';
 import { buildSystemPrompt, type PromptTask } from '../prompts/system';
 import { buildUserPrompt, type PromptParts } from '../prompts/sections';
 import { extraExcerpts, windowNote } from '../context';
+import { describeModelError, modelHttpError, unreadableReplyDetail, viewerIsOwner, type ErrorViewer } from '../errorDetail';
 
 /** Extra line appended when the first answer wasn't parseable JSON. */
 export const JSON_RETRY_LINE = 'Reply with only the JSON object.';
@@ -214,8 +215,18 @@ export async function guardProvider<T>(env: TaskEnv, task: string, web: boolean,
     if (e instanceof HttpError) throw e;
     recordUsage(env.ctx, env.user.id, { task, counted: false, web });
     if (!(e instanceof ProviderError)) console.error(`[ai] ${task} failed:`, (e as Error)?.message ?? e);
-    throw new HttpError(502, 'model_error', 'The AI could not answer just now. Try again in a moment.');
+    throw modelHttpError(describeModelError(e, errorViewer(env)));
   }
+}
+
+/** Who sees a failure of this task, for the error detail (the owner also sees paths). */
+export function errorViewer(env: TaskEnv): ErrorViewer {
+  return { provider: env.provider, owner: viewerIsOwner(env.ctx, env.user.id) };
+}
+
+/** The model answered twice, but never in the shape asked for: a 502 with a bad_reply detail. */
+export function unreadableReply(env: TaskEnv): HttpError {
+  return modelHttpError(unreadableReplyDetail(errorViewer(env)));
 }
 
 export function record(env: TaskEnv, task: string, counted: boolean, web: boolean, usage: TokenUsage): void {

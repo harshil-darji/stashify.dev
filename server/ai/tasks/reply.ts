@@ -7,7 +7,7 @@ import { newId } from '../../lib/ids';
 import { addThoughtMessage, getThought, updateThought } from '../../thoughts/repo';
 import { normalizeReplyOutput } from '../validate';
 import {
-  buildMessages, callJson, guardProvider, maybeImages, maybeSearch, noteContext, personaVersionById, record, usageNow,
+  buildMessages, callJson, guardProvider, unreadableReply, maybeImages, maybeSearch, noteContext, personaVersionById, record, usageNow,
   webWanted, type TaskEnv, type TaskResponse,
 } from './common';
 import { threadLines } from '../prompts/sections';
@@ -54,7 +54,7 @@ export async function runReply(env: TaskEnv, req: ReplyRequest, opts: TaskOpts =
   const call = await guardProvider(tenv, 'reply', web, () => callJson(tenv, messages, normalizeReplyOutput, { sink: opts.sink }));
   if (!call.value) {
     record(tenv, 'reply', false, web, call.usage);
-    throw new HttpError(502, 'model_error', 'The AI could not answer just now. Try again in a moment.');
+    throw unreadableReply(tenv);
   }
   const out = call.value;
   addThoughtMessage(env.ctx, env.user.id, { id: opts.aiMessageId ?? newId(), thoughtId: thought.id, author: 'ai', text: out.text, sources });

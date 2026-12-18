@@ -2,18 +2,25 @@
 // JSON by default; ask/answer/reply stream over SSE with `stream: true`.
 import { Router } from 'express';
 import type { AiErrorBody } from '../../shared/ai';
+import type { AiErrorDetail } from '../../shared/aiError';
+import { describeModelError, TASK_MODEL_FAILED, viewerIsOwner, type ErrorViewer } from '../ai/errorDetail';
 import { ROUTES } from '../../shared/api';
 import { HttpError, currentUser, h, type Ctx } from '../lib/http';
 import { newId } from '../lib/ids';
 import { openSse } from '../lib/sse';
 import { STREAMABLE_TASKS, executeAiTask, prepareAiTask } from '../ai/tasks/index';
 
-function errorBody(e: unknown): AiErrorBody {
+function errorBody(e: unknown, viewer: ErrorViewer): AiErrorBody {
   if (e instanceof HttpError) {
     const code = (['limit', 'ai_unavailable', 'bad_request', 'model_error', 'not_found'] as const).find((c) => c === e.code) ?? 'model_error';
-    return { error: code, message: e.message, ...(e.extra?.usage ? { usage: e.extra.usage as AiErrorBody['usage'] } : {}) };
+    return {
+      error: code,
+      message: e.message,
+      ...(e.extra?.usage ? { usage: e.extra.usage as AiErrorBody['usage'] } : {}),
+      ...(e.extra?.errorDetail ? { errorDetail: e.extra.errorDetail as AiErrorDetail } : {}),
+    };
   }
-  return { error: 'model_error', message: 'The AI could not answer just now. Try again in a moment.' };
+  return { error: 'model_error', message: TASK_MODEL_FAILED, errorDetail: describeModelError(e, viewer) };
 }
 
 export function aiRouter(ctx: Ctx): Router {
@@ -58,7 +65,7 @@ export function aiRouter(ctx: Ctx): Router {
       if (msg?.sources.length) sse.send({ type: 'sources', sources: msg.sources });
       sse.send({ type: 'done', response: out });
     } catch (e) {
-      sse.send({ type: 'error', error: errorBody(e) });
+      sse.send({ type: 'error', error: errorBody(e, { provider: prepared.env.provider, owner: viewerIsOwner(ctx, user.id) }) });
     } finally {
       sse.close();
     }
