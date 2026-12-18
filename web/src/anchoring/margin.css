@@ -123,14 +123,63 @@
   }
 }
 
-/* ---- footer ---- */
+/* ---- the margin bar: pinned at the top of the right margin, never far from the writing ---- */
 
-.margin-footer-slot {
-  position: absolute;
-  left: calc(100% + var(--margin-gutter, var(--margin-gap, 40px)));
+.margin-bar {
+  position: fixed;
+  z-index: 18;
   pointer-events: auto;
-  transition: top 200ms var(--ease);
 }
+
+.margin-bar--margin {
+  top: calc(var(--topbar-h) + 2px);
+  padding: 4px 10px 6px;
+  margin-left: -10px;
+  box-sizing: content-box;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+
+.margin-bar--corner {
+  right: 16px;
+  bottom: 16px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+}
+
+/* One quiet line: "1 note lost its sentence · Show resolved (2)". */
+.margin-bar .margin-footer {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  opacity: 0.85;
+}
+
+/* The list of lost notes floats over the margin, so the bar itself stays one line. */
+.margin-bar .margin-lost-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+}
+
+.margin-bar--margin .margin-lost-panel { top: calc(100% + 6px); }
+.margin-bar--corner .margin-lost-panel { bottom: calc(100% + 8px); }
+
+.margin-bar:empty { display: none; }
 
 .margin-footer {
   display: flex;
@@ -147,13 +196,6 @@
 .margin-footer:hover,
 .margin-footer:focus-within {
   opacity: 1;
-}
-
-.margin-layer--inline .margin-footer,
-.margin-layer--marks .margin-footer {
-  margin: 28px 0 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--rule);
 }
 
 .margin-footer-btn {
@@ -280,7 +322,7 @@
     animation: none;
   }
   .margin-slot.is-placed,
-  .margin-footer-slot,
+  .margin-bar,
   .margin-popover.is-placed {
     transition: none;
   }

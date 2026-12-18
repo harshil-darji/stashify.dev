@@ -12,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
   type RefObject,
@@ -166,19 +167,6 @@ function useMarginSpace(column: HTMLElement | null): MarginSpace {
   return space;
 }
 
-function useColumnHeight(column: HTMLElement | null): number {
-  const [h, setH] = useState(0);
-  useLayoutEffect(() => {
-    if (!column) return;
-    const read = () => setH(column.offsetHeight);
-    read();
-    const ro = RO ? new RO(read) : null;
-    ro?.observe(column);
-    return () => ro?.disconnect();
-  }, [column]);
-  return h;
-}
-
 /** Visible threads that currently find their quote, in reading order. */
 function useAnchoredThoughts(): { thought: Thought; anchor: AnchorRect }[] {
   const thoughts = useStore(noteSession, (s) => s.thoughts);
@@ -250,11 +238,9 @@ function MarginCards(props: { column: HTMLElement; resolved: ResolvedMode; edito
   const cards = useAnchoredThoughts();
   const activeId = useStore(noteSession, (s) => s.activeThoughtId);
   const positions = useStore(anchorStore, (s) => s.positions);
-  const columnHeight = useColumnHeight(column);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const slots = useRef(new Map<string, HTMLElement>());
   const placed = useRef(new Set<string>());
-  const footerRef = useRef<HTMLDivElement | null>(null);
   const controlPress = useRef(false);
 
   const items: LayoutItem[] = cards.map(({ thought, anchor }) => ({
@@ -364,8 +350,6 @@ function MarginCards(props: { column: HTMLElement; resolved: ResolvedMode; edito
     );
   }
 
-  const rightBottom = rightItems.reduce((m, i) => Math.max(m, (tops[i.id] ?? 0) + (heights[i.id] ?? ESTIMATED_HEIGHT)), 0);
-  const footerTop = Math.max(columnHeight + CARD_GAP, rightBottom + CARD_GAP * 3);
 
   return (
     <>
@@ -412,9 +396,6 @@ function MarginCards(props: { column: HTMLElement; resolved: ResolvedMode; edito
         );
       })}
       {connector}
-      <div ref={footerRef} className="margin-footer-slot" style={{ top: footerTop, width: resolved.rightWidth }}>
-        <MarginFooter />
-      </div>
     </>
   );
 }
@@ -538,7 +519,7 @@ function MarkPopover(props: { editor: Editor | null }) {
   );
 }
 
-// ---------- footer: lost sentences, resolved toggle ----------
+// ---------- the margin bar: lost sentences, resolved toggle, always in view ----------
 
 export function MarginFooter() {
   const detachedIds = useStore(noteSession, (s) => s.detached);
@@ -558,7 +539,7 @@ export function MarginFooter() {
   if (detached.length === 0 && resolvedCount === 0) return null;
   const n = detached.length;
   return (
-    <div className="margin-footer" data-testid="margin-footer">
+    <div className="margin-footer margin-bar-body" data-testid="margin-footer">
       {n > 0 && (
         <div className="margin-lost">
           <button
@@ -615,6 +596,50 @@ export function MarginFooter() {
         </button>
       )}
     </div>
+  );
+}
+
+/** Where the bar sits: the top of the right margin, or a corner on narrow screens. */
+function useBarPlace(column: HTMLElement, resolved: ResolvedMode): CSSProperties {
+  const [left, setLeft] = useState<number | null>(null);
+  const inMargin = resolved.mode === 'margin';
+  useLayoutEffect(() => {
+    if (!inMargin) return;
+    const read = () => setLeft(Math.round(column.getBoundingClientRect().right + MARGIN_GUTTER));
+    read();
+    const ro = RO ? new RO(read) : null;
+    ro?.observe(column);
+    window.addEventListener('resize', read);
+    // The sheet slides when the chat opens or the placement changes.
+    document.addEventListener('transitionend', read);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', read);
+      document.removeEventListener('transitionend', read);
+    };
+  }, [column, inMargin]);
+  if (!inMargin) return {};
+  return { left: left ?? undefined, width: resolved.rightWidth };
+}
+
+/**
+ * The margin's own controls, pinned in view: how many notes lost their sentence and the
+ * resolved toggle. They used to sit under the last card, far below where you write.
+ */
+export function MarginBar(props: { column: HTMLElement; resolved: ResolvedMode }) {
+  const place = useBarPlace(props.column, props.resolved);
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div
+      className={`margin-bar margin-bar--${props.resolved.mode === 'margin' ? 'margin' : 'corner'}`}
+      style={place}
+      data-testid="margin-bar"
+      role="region"
+      aria-label="Margin notes"
+    >
+      <MarginFooter />
+    </div>,
+    document.body,
   );
 }
 
@@ -688,10 +713,11 @@ export function Margin(props: { columnRef: RefObject<HTMLElement | null> }) {
           data-mode={mode}
           style={{ ['--margin-gutter' as string]: `${MARGIN_GUTTER}px` }}
         >
-          {mode === 'margin' ? <MarginCards column={column} resolved={resolved} editor={editor} /> : <MarginFooter />}
+          {mode === 'margin' && <MarginCards column={column} resolved={resolved} editor={editor} />}
         </aside>,
         column,
       )}
+      <MarginBar column={column} resolved={resolved} />
       {mode === 'inline' && <InlineCards editor={editor} />}
       {mode === 'marks' && <MarkPopover editor={editor} />}
     </>

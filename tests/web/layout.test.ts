@@ -615,25 +615,42 @@ describe('Margin', () => {
     }
   });
 
-  it('footer: counts lost sentences, lists them, and dismisses all', () => {
-    const column = mount();
+  it('margin bar: counts lost sentences, lists them, and dismisses all', () => {
+    mount();
     const lost1 = thought('Gone one.');
     const lost2 = thought('Gone two.');
     const done = thought('Done.', { status: 'resolved' });
     act(() => noteSession.patch({ thoughts: [lost1, lost2, done], detached: [lost1.id, lost2.id] }));
-    const toggle = column.querySelector<HTMLButtonElement>('[data-testid="margin-lost-toggle"]')!;
+    const toggle = document.body.querySelector<HTMLButtonElement>('[data-testid="margin-lost-toggle"]')!;
     expect(toggle.textContent).toBe('2 notes lost their sentence');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     act(() => toggle.click());
-    expect(column.querySelectorAll('.margin-lost-item')).toHaveLength(2);
-    act(() => column.querySelector<HTMLButtonElement>('[data-testid="margin-lost-dismiss-all"]')!.click());
+    expect(document.body.querySelectorAll('.margin-lost-item')).toHaveLength(2);
+    act(() => document.body.querySelector<HTMLButtonElement>('[data-testid="margin-lost-dismiss-all"]')!.click());
     expect(setThoughtStatus).toHaveBeenCalledWith(lost1.id, 'dismissed');
     expect(setThoughtStatus).toHaveBeenCalledWith(lost2.id, 'dismissed');
 
-    const resolvedToggle = column.querySelector<HTMLButtonElement>('[data-testid="margin-resolved-toggle"]')!;
+    const bar = document.body.querySelector<HTMLElement>('[data-testid="margin-bar"]')!;
+    expect(bar.parentElement).toBe(document.body);
+    expect(bar.className).toContain('margin-bar--margin');
+
+    const resolvedToggle = document.body.querySelector<HTMLButtonElement>('[data-testid="margin-resolved-toggle"]')!;
     expect(resolvedToggle.textContent).toBe('Show resolved (1)');
     act(() => resolvedToggle.click());
     expect(anchorStore.get().showResolved).toBe(true);
+  });
+
+  it('margin bar: on narrow screens it sits in the corner', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 412 });
+    try {
+      mount();
+      act(() => noteSession.patch({ thoughts: [thought('Done.', { status: 'resolved' })] }));
+      const bar = document.body.querySelector<HTMLElement>('[data-testid="margin-bar"]')!;
+      expect(bar.className).toContain('margin-bar--corner');
+      expect(bar.querySelector('[data-testid="margin-resolved-toggle"]')!.textContent).toBe('Show resolved (1)');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    }
   });
 
   it('Escape in a card lets it go', () => {
