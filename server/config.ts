@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { SignInMode } from '../shared/auth';
+import { hostnameOf } from './auth/home';
 
 export interface Config {
   env: 'development' | 'production' | 'test';
@@ -48,6 +50,14 @@ export interface Config {
   connectors?: { allowLoopback: boolean; extraCatalogPath: string | null };
   /** SEALING_KEY: base64 of 32 bytes; overrides DATA_DIR/.sealing-key. */
   sealingKey?: string | null;
+  /**
+   * Automatic sign-in (server/auth/autoSignIn.ts). Missing means: no override, trust no proxy
+   * headers, no extra hosts.
+   *   mode: SIGN_IN_MODE, wins over the owner's stored choice; null when unset.
+   *   trustProxyHeaders: TRUST_PROXY is set (and not off), so X-Forwarded-For / Forwarded name the client.
+   *   trustedHosts: SIGN_IN_TRUSTED_HOSTS, hostnames besides PUBLIC_URL's that may sign in automatically.
+   */
+  signIn?: { mode: SignInMode | null; trustProxyHeaders: boolean; trustedHosts: string[] };
 }
 
 /** Thrown for invalid configuration; the message is safe to print. */
@@ -113,6 +123,23 @@ function parseOrigins(v: string | undefined): string[] {
     if (!out.includes(origin)) out.push(origin);
   }
   return out;
+}
+
+/** SIGN_IN_TRUSTED_HOSTS: comma list of hostnames (a port is ignored), lower-cased. */
+function parseTrustedHosts(v: string | undefined): string[] {
+  if (v === undefined) return [];
+  const out: string[] = [];
+  for (const raw of v.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const host = hostnameOf(raw);
+    if (!host) throw new ConfigError(`SIGN_IN_TRUSTED_HOSTS entries must be host names like notes.example.org (got "${raw}").`);
+    if (!out.includes(host)) out.push(host);
+  }
+  return out;
+}
+
+/** TRUST_PROXY counts as set unless it is empty, 0 or an "off" word. */
+function trustsProxyHeaders(v: string | undefined): boolean {
+  return v !== undefined && !/^(0|false|no|off)$/i.test(v);
 }
 
 /**
@@ -205,6 +232,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       extraCatalogPath: extraCatalog ? resolve(extraCatalog) : null,
     },
     sealingKey: str(env, 'SEALING_KEY') ?? null,
+    signIn: {
+      mode: str(env, 'SIGN_IN_MODE') === undefined ? null : oneOf(env, 'SIGN_IN_MODE', ['always', 'home', 'never'] as const, 'always'),
+      trustProxyHeaders: trustsProxyHeaders(str(env, 'TRUST_PROXY')),
+      trustedHosts: parseTrustedHosts(str(env, 'SIGN_IN_TRUSTED_HOSTS')),
+    },
     ...overrides,
   };
   if (prod && !cfg.sessionSecret) cfg.sessionSecret = persistentSecret(cfg.dataDir);
@@ -225,6 +257,9 @@ export function configWarnings(c: Config): string[] {
       out.push('CONNECTORS_ALLOW_LOOPBACK=1 lets custom app servers point at loopback and private addresses. Never use it on a public server.');
     }
     if (c.devLogin) out.push('ENABLE_DEV_LOGIN=1 lets anyone sign in as any email. Never use it on a public server.');
+    if (c.signIn?.mode === 'never') {
+      out.push('SIGN_IN_MODE=never signs in everyone who can open this address as the owner. Use it only where nobody else can reach the server.');
+    }
     if (!c.publicUrl.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(c.publicUrl)) {
       out.push(`PUBLIC_URL is ${c.publicUrl}. Use https:// on a public server so session cookies are marked Secure.`);
     }

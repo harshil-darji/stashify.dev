@@ -5,7 +5,9 @@ import type { Ctx } from '../lib/http';
 import { h, badRequest, HttpError } from '../lib/http';
 import { rateLimit } from '../lib/rateLimit';
 import { ROUTES, PAGES, type DevLoginRequest, type MagicRequest, type MagicResponse, type MeResponse } from '../../shared/api';
-import { userFromRequestSliding, clearStaleCookie, startSession, endSession, sweepExpired } from '../auth/session';
+import { clearStaleCookie, startSession, endSession, sweepExpired } from '../auth/session';
+import { SIGN_IN_MODE_KEY, requestUser, setupPasswordOptional, signInMode } from '../auth/autoSignIn';
+import { setInstanceSetting } from '../settings/instance';
 import { findOrCreateUserByEmail, findUserByEmail, getUser, rowToUser, type UserRow } from '../auth/users';
 import { normalizeEmail, createMagicLink, magicLinkUrl, consumeMagicLink } from '../auth/magic';
 import { getMailer, magicLinkEmail } from '../auth/mailer';
@@ -57,7 +59,7 @@ function lockedError(retryAfterMs: number): HttpError {
 export function authRouter(ctx: Ctx, opts: AuthRouterOptions = {}): Router {
   const r = Router();
   const providers = () => ({ google: !!resolveGoogle(ctx), magicLink: ctx.config.magicLink, dev: ctx.config.devLogin });
-  const authState = (row: UserRow | null): AuthState => ({
+  const authState = (req: Request, row: UserRow | null, auto = false): AuthState => ({
     needsSetup: needsSetup(ctx),
     setupNeedsToken: !!ctx.config.ownerSetupToken,
     signups: signupPolicy(ctx),
@@ -65,6 +67,9 @@ export function authRouter(ctx: Ctx, opts: AuthRouterOptions = {}): Router {
     pairing: true,
     role: row ? row.role : null,
     hasPassword: row ? !!row.password_hash : null,
+    signInMode: signInMode(ctx),
+    autoSignIn: auto,
+    passwordOptional: setupPasswordOptional(ctx, req),
   });
   // Password sign-in: 5 misses per email+IP lock that pair for 5 minutes; 20 misses per email
   // from anywhere lock the email for 15 minutes. Pairing: 100 misses in 10 minutes from anyone
@@ -95,9 +100,10 @@ export function authRouter(ctx: Ctx, opts: AuthRouterOptions = {}): Router {
 
   r.get(ROUTES.auth.me, (req, res) => {
     noStore(res);
-    const row = userFromRequestSliding(ctx, req, res);
-    if (!row) clearStaleCookie(ctx, req, res);
-    const body: MeResponse = { user: row ? rowToUser(row) : null, providers: providers(), auth: authState(row) };
+    const who = requestUser(ctx, req, res);
+    if (!who || who.auto) clearStaleCookie(ctx, req, res);
+    const row = who?.row ?? null;
+    const body: MeResponse = { user: row ? rowToUser(row) : null, providers: providers(), auth: authState(req, row, !!who?.auto) };
     res.json(body);
   });
 
@@ -110,10 +116,14 @@ export function authRouter(ctx: Ctx, opts: AuthRouterOptions = {}): Router {
     if (!setupTokenOk(ctx, body.setupToken)) throw new HttpError(403, 'setup_token', 'That setup code is not right.');
     const email = normalizeEmail(body.email);
     if (!email) throw badRequest('Enter a valid email address.');
-    const password = validatePassword(body.password, email);
+    // The password may be skipped where this computer would then sign in automatically; the
+    // owner can add one later in Settings.
+    const skip = (body.password === undefined || body.password === null || body.password === '') && setupPasswordOptional(ctx, req);
+    const password = skip ? null : validatePassword(body.password, email);
     const displayName = readDisplayName(body.displayName);
-    const passwordHash = await hashPassword(password);
+    const passwordHash = password === null ? null : await hashPassword(password);
     const row = setupOwner(ctx, { email, passwordHash, displayName });
+    if (!passwordHash) setInstanceSetting(ctx.db, SIGN_IN_MODE_KEY, 'home', ctx.now());
     startSession(ctx, req, res, row.id, 'setup');
     const out: AuthUserResponse = { user: rowToUser(row) };
     res.status(201).json(out);

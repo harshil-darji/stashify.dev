@@ -72,6 +72,27 @@
 .sd-radio { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
 .sd-radio input { accent-color: var(--ink); }
 .sd-radios:disabled .sd-radio { cursor: default; }
+.sd-radio input:disabled + span { opacity: 0.55; }
+/* A choice with a line of explanation under its label. */
+.sd-radio.sd-radio-detail { align-items: flex-start; }
+.sd-radio-detail input { margin-top: 3px; }
+.sd-radio-detail > span { display: flex; flex-direction: column; gap: 1px; }
+.sd-radio-label { color: var(--ink); }
+.sd-radio-hint { font-size: 13px; color: var(--graphite); }
+
+/* A choice that needs a second, deliberate yes. */
+.sd-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--rule));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 7%, var(--paper));
+  color: var(--ink);
+  font-size: 13.5px;
+  max-width: 60ch;
+}
 
 /* Room for a full redirect URI next to its Copy button. */
 .set-own.sd-google { max-width: 640px; }

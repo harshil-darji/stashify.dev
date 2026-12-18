@@ -164,6 +164,7 @@
 .signin-devlink a { color: var(--ink); text-decoration: underline dotted var(--anchor) 1.5px; text-underline-offset: 3px; }
 
 .signin-hint { font-size: 12.5px; color: var(--graphite); }
+.signin-optional { font-weight: 400; color: var(--graphite); }
 
 .signin-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 

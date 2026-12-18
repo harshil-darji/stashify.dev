@@ -122,6 +122,7 @@ export function SignIn({ error }: { error?: string }) {
           <>
             <OwnerSetup
               needsToken={!!auth?.setupNeedsToken}
+              passwordOptional={auth?.passwordOptional === true}
               target={target}
               onTaken={() => { setNotice(`This ${APP_NAME} already has an owner. Sign in below.`); void refreshAuth(); }}
             />

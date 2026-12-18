@@ -249,6 +249,42 @@ test.describe('screenshots: sign-in and devices', () => {
   });
 });
 
+// Settings › People & access › When to ask for sign-in, on a fresh server (no dev login).
+test.describe('screenshots: sign-in mode', () => {
+  test('when to ask for sign-in', async ({ browser }) => {
+    const port = await freePort();
+    const srv = await startAppServer({
+      PORT: String(port),
+      ENABLE_DEV_LOGIN: '0',
+      MAGIC_LINK_ENABLED: '0',
+      PUBLIC_URL: 'https://notes.example.com',
+      ALLOWED_ORIGINS: `http://127.0.0.1:${port}`,
+    });
+    const ctx = await browser.newContext({ baseURL: srv.baseURL, reducedMotion: 'reduce', colorScheme: 'light' });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(PAGES.signin);
+      await page.locator('[data-testid="setup-name"]').fill('Juno Park');
+      await page.locator('[data-testid="setup-email"]').fill('juno.park@example.com');
+      await page.locator('[data-testid="setup-password"]').fill('lanterns over the harbour');
+      await page.locator('[data-testid="setup-submit"]').click();
+      await expect(page.locator('main.signin')).toHaveCount(0, { timeout: 15_000 });
+      await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
+
+      await page.goto(PAGES.settings('access'));
+      await page.locator('[data-testid="sign-in-mode-home"]').check();
+      await expect(page.locator('[data-testid="sign-in-mode-message"]')).toBeVisible();
+      await expect(page.locator('[data-testid="google-client-id"]')).toHaveValue('');
+      await roomySettings(page, 1180);
+      await settingsToTop(page);
+      await shot(page, 'settings-sign-in-mode', { fullPage: false });
+    } finally {
+      await ctx.close();
+      await srv.stop();
+    }
+  });
+});
+
 // Connect apps with a fake app (tests/helpers/fakeMcp.ts) listed in the catalog.
 appTest.describe('screenshots: connect apps', () => {
   appTest.beforeEach(async ({ page }) => {

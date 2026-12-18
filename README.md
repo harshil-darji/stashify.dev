@@ -81,7 +81,7 @@ Signing in and connecting apps:
 
 ### Accounts
 
-- **The first visitor sets up the owner** with an email and a password. The owner decides who else gets an account: invite links (the default) or open sign-ups.
+- **The first visitor sets up the owner** with an email and, if they like, a password. Without one, this computer and the home network sign the owner in automatically. The owner decides when to ask for sign-in (always, only away from home, or never) and who else gets an account: invite links (the default) or open sign-ups.
 - **Sign in with a password**, an email link or Google, or with a **pairing code**: a short code from a device where you're already signed in, no password needed.
 - **Sign-in & devices** lists every signed-in browser and signs any of them out at once.
 - Every account's notes are private to it.
@@ -130,7 +130,28 @@ The mock questions a few planted mistakes, for example "The Great Wall of China 
 
 ## Signing in
 
-**Owner setup.** On a fresh install nobody has an account yet, and the sign-in page asks the first visitor to set up the notebook with a name, an email and a password. That account is the **owner**. Open the site right after deploying it, or set `OWNER_SETUP_TOKEN`: the setup form then also asks for that code, so a stranger who finds the site first can't claim it.
+**Owner setup.** On a fresh install nobody has an account yet, and the sign-in page asks the first visitor to set up the notebook with a name, an email and, optionally, a password. That account is the **owner**. Open the site right after deploying it, or set `OWNER_SETUP_TOKEN`: the setup form then also asks for that code, so a stranger who finds the site first can't claim it.
+
+The password is optional when you set up from this computer or your home network. Without one, sign-in starts in **Only away from home** mode (below): this computer and your home network open the notebook as you, and you can add a password later. Setting up from anywhere else, through a proxy the server doesn't trust, or with `SIGN_IN_MODE=always`, still needs a password.
+
+**When to ask for sign-in** is the owner's choice in **Settings › People & access**:
+
+- **Always.** Everyone signs in, on every device. The default when the owner set a password, and for every install made before this setting existed.
+- **Only away from home.** Requests from this computer or your home network are signed in as the owner automatically. Anyone else sees the normal sign-in page.
+- **Never.** Anyone who can open the address is signed in as the owner. Settings asks you to confirm this. Use it only where nobody else can reach the server.
+
+Automatic sign-in only ever means the owner: other accounts always sign in themselves, and a browser that is already signed in keeps its own account. Nothing is stored for it (no cookie), so switching back to **Always** takes effect on the next request. Pairing codes and invite links keep working in every mode, and a device that signs in automatically has no "Sign out". `SIGN_IN_MODE` on the server overrides the choice, and Settings then only shows it.
+
+What counts as home:
+
+- **The address the request comes from** must be this computer (`127.0.0.0/8`, `::1`) or a private network: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` (Tailscale and other carrier-grade NAT), IPv6 `fc00::/7` and `fe80::/10`, including IPv4 addresses written as IPv6 (`::ffff:192.168.1.5`).
+- **A reverse proxy or tunnel** on the same machine makes every visitor look local. So if a request carries any of `X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`, `Fly-Client-IP` or `X-Client-IP`, it is *not* home unless `TRUST_PROXY` is set. With `TRUST_PROXY` set, the left-most `X-Forwarded-For` (or `Forwarded: for=`) address is the visitor, and it, every other address in those headers and the proxy itself must all be in the ranges above. Set `TRUST_PROXY` only when every request reaches the app through a proxy you control that sets those headers.
+- **The address in the browser** (the `Host` header) must be `localhost`, a private or loopback IP, a name ending in `.local`, `.lan`, `.home.arpa` or `.ts.net`, the host of `PUBLIC_URL`, or one listed in `SIGN_IN_TRUSTED_HOSTS`. This applies in **Never** mode too, and stops a web page on another site from reaching your notebook through a trick DNS name (DNS rebinding).
+- **Requests from other sites** (`Sec-Fetch-Site: cross-site`) are never signed in automatically, except following a link to a page, the same rule as the session cookie.
+
+Automatic sign-in doesn't relax anything else: changes still have to come from the notebook's own pages (see [Security](#security)).
+
+**Removing your password.** In **Settings › People & access**, "Remove password" asks for your current password. It is refused while sign-in is set to **Always** and you have no other way in (Google linked to your account, or email links turned on); for the same reason **Always** can't be chosen while you have no password and no other way in. You can set a password again at any time in **Settings › Sign-in & devices**, also from a device that signs in automatically.
 
 **Passwords** are at least 12 characters (a short sentence works well) and are stored as scrypt hashes. Five wrong tries for one email from one address lock that pair for five minutes; twenty from anywhere lock the email for fifteen. Anyone who signed in another way can add a password in **Settings › Sign-in & devices**; changing it signs out your other devices unless you untick that.
 
@@ -194,7 +215,7 @@ All configuration is environment variables. The server reads a `.env` file from 
 | `DB_PATH` | `$DATA_DIR/app.sqlite` | Database file. |
 | `SESSION_SECRET` | generated | If empty in production, a random secret is created once in `$DATA_DIR/.session-secret`. |
 | `SESSION_DAYS` | `30` | Sliding sign-in lifetime. |
-| `TRUST_PROXY` | `loopback` | Express "trust proxy". Behind a reverse proxy on another host, set the hop count (`1`), `true`, or a subnet, so rate limits see real client IPs. |
+| `TRUST_PROXY` | `loopback` | Express "trust proxy". Behind a reverse proxy on another host, set the hop count (`1`), `true`, or a subnet, so rate limits see real client IPs. Setting it (to anything but `0`/`false`) also lets automatic sign-in read the visitor's address from `X-Forwarded-For`; unset, any forwarding header means "not home". |
 | `MAX_UPLOAD_BYTES` | `8388608` | Largest image upload. |
 | `WEB_DIST` | `web/dist` | Built client served in production. |
 | `ENV_FILE` | `.env` | Which env file to read at start. |
@@ -208,6 +229,8 @@ Passwords and pairing codes always work; these add to them. See [Signing in](#si
 | Variable | Default | Meaning |
 |---|---|---|
 | `OWNER_SETUP_TOKEN` | – | When set, owner setup on a fresh install asks for this code. |
+| `SIGN_IN_MODE` | – | `always`, `home` or `never`: when to ask for sign-in (see [Signing in](#signing-in)). Overrides the owner's choice in Settings. |
+| `SIGN_IN_TRUSTED_HOSTS` | – | Comma list of extra host names (`notes.example.org`) that may sign in automatically, besides `localhost`, private addresses, `.local`/`.lan`/`.home.arpa`/`.ts.net` names and `PUBLIC_URL`'s host. |
 | `ALLOWED_ORIGINS` | – | Comma list of extra origins (`https://notes.example.org`) allowed to make changes. Requests whose `Origin` is neither `PUBLIC_URL`'s nor listed here get `403`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | – | Both set → "Continue with Google" appears, and the client can't be changed in Settings. Without them the owner can set one up in Settings. |
 | `MAGIC_LINK_ENABLED` | on in dev | `1` enables email links in production. |
@@ -362,6 +385,8 @@ server {
 
 With the proxy on the same machine the default `TRUST_PROXY=loopback` is right; otherwise set it as described above. The proxy may compress responses; the app doesn't.
 
+Behind a proxy or tunnel (Caddy, nginx, Cloudflare Tunnel, Tailscale Funnel), keep sign-in on **Always** unless you are sure who can reach it. With `TRUST_PROXY` unset, nothing that came through the proxy is signed in automatically; with it set, a request counts as home only when the visitor and every address in its forwarding headers are home addresses. **Never** ignores addresses altogether, so behind a public proxy it signs in anyone who reaches `PUBLIC_URL`.
+
 ### systemd
 
 ```ini
@@ -460,6 +485,7 @@ Create a router factory `xRouter(ctx: Ctx): Router` in `server/routes/`, registe
 
 - **Sessions** are random 32-byte tokens in an `httpOnly`, `SameSite=Lax` cookie (`Secure` on https). Only their SHA-256 is stored, one per device, and each can be signed out from Settings.
 - **Passwords** are scrypt hashes, compared in constant time, with per-email lockouts. Pairing codes and invites are single-use and stored only as hashes.
+- **Automatic sign-in** (sign-in modes **Only away from home** and **Never**) attaches the owner to one request at a time and never sets a cookie. It needs a trusted `Host` (against DNS rebinding), refuses cross-site requests other than page loads, and in home mode treats any proxy header as "not home" unless `TRUST_PROXY` is set. The CSRF and `Origin` checks below apply unchanged.
 - **CSRF.** Besides `SameSite`, every state-changing `/api` request must be `application/json` (cross-site pages can't send that without a CORS preflight, which the server never grants); image uploads must be `image/*`. Anything else gets `415`. Requests from another site (`Sec-Fetch-Site: cross-site`, or an `Origin` other than `PUBLIC_URL` and `ALLOWED_ORIGINS`) get `403`.
 - **Connected apps.** Tokens and client secrets are sealed at rest and never sent to the browser. Calls to custom servers refuse private addresses and redirects, and sign-in stays on the server's own origin. Anything that changes something in an app needs your approval of the exact arguments, and runs the server's stored copy of them.
 - **Isolation.** Every query is scoped to the signed-in user; another user's ids answer `404`, never `403`.

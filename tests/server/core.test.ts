@@ -385,6 +385,20 @@ describe('config', () => {
     expect(loadConfig({ TRUST_PROXY: '10.0.0.0/8' } as NodeJS.ProcessEnv).trustProxy).toBe('10.0.0.0/8');
   });
 
+  it('reads the sign-in mode, proxy trust and trusted hosts for automatic sign-in', () => {
+    const none = loadConfig({} as NodeJS.ProcessEnv).signIn;
+    expect(none).toEqual({ mode: null, trustProxyHeaders: false, trustedHosts: [] });
+    const c = loadConfig({ SIGN_IN_MODE: 'Home', TRUST_PROXY: '1', SIGN_IN_TRUSTED_HOSTS: ' Notes.Example.org:8443, box.example.net., notes.example.org ' } as NodeJS.ProcessEnv);
+    expect(c.signIn).toEqual({ mode: 'home', trustProxyHeaders: true, trustedHosts: ['notes.example.org', 'box.example.net'] });
+    for (const off of ['0', 'false', 'off', 'no', '']) {
+      expect(loadConfig({ TRUST_PROXY: off } as NodeJS.ProcessEnv).signIn?.trustProxyHeaders).toBe(false);
+    }
+    expect(loadConfig({ TRUST_PROXY: 'loopback' } as NodeJS.ProcessEnv).signIn?.trustProxyHeaders).toBe(true);
+    expect(() => loadConfig({ SIGN_IN_MODE: 'sometimes' } as NodeJS.ProcessEnv)).toThrow(/SIGN_IN_MODE must be one of always, home, never/);
+    expect(() => loadConfig({ SIGN_IN_TRUSTED_HOSTS: 'https://notes.example.org' } as NodeJS.ProcessEnv)).toThrow(/SIGN_IN_TRUSTED_HOSTS/);
+    expect(configWarnings(loadConfig({ NODE_ENV: 'production', SESSION_SECRET: 's', SIGN_IN_MODE: 'never' } as NodeJS.ProcessEnv)).join(' ')).toMatch(/SIGN_IN_MODE=never/);
+  });
+
   it('rejects invalid values with a readable ConfigError', () => {
     expect(() => loadConfig({ PORT: 'eighty' } as NodeJS.ProcessEnv)).toThrow(ConfigError);
     expect(() => loadConfig({ PORT: '70000' } as NodeJS.ProcessEnv)).toThrow(/PORT/);
