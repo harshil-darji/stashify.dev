@@ -6,7 +6,7 @@ import { MOCK_FACTS, MOCK_INJECTION_PHRASE, parseTargets, readSection, type Mode
 import { splitSentences } from '../../../shared/anchor';
 import { invocationRegex } from '../../../shared/brand';
 import { DIAGRAM_EXAMPLE_SVG } from '../../../shared/diagram';
-import type { AiProvider, ChatMsg, CompletionRequest, CompletionResult, StreamChunk } from './types';
+import type { AiProvider, ChatMsg, CompletionRequest, CompletionResult, StreamChunk, ToolCall, ToolSpec } from './types';
 import { ProviderError } from './types';
 
 export interface MockOptions {
@@ -25,6 +25,8 @@ export const MOCK_RESOLVED_RE = /thanks|got it|makes sense|fixed/i;
 export const MOCK_DRAW_RE = /draw|diagram|sketch|picture/i;
 export const MOCK_REDRAW_RE = /redraw|draw (it|that) again/i;
 export const MOCK_REMEMBER_RE = /\b(?:remember|don't forget|keep in mind)\b(?:\s+that)?[\s,:]+(.+)/i;
+/** "call tool search_notes with {"query":"tides"}": the mock calls that tool (native tool calling). */
+export const MOCK_TOOL_RE = /\b(?:use|call|run) (?:the )?tool ([A-Za-z0-9_.:-]+)(?: with (\{[^\n]*?\}))?/gi;
 export const MOCK_SOURCE_RE = /\b(sources?|cite[sd]?|citations?|links?|references?|where did (?:you|that|this|it)|where (?:is|was|'s) (?:that|this|it) from)\b/i;
 
 // ---------- fixed copy the mock returns (exported for tests) ----------
@@ -268,6 +270,65 @@ export function mockAnswerFor(req: Pick<CompletionRequest, 'messages' | 'json'>)
   }
 }
 
+// ---------- native tool calling ----------
+
+export interface MockToolTurn {
+  text: string;
+  toolCalls?: ToolCall[];
+  finishReason: 'stop' | 'tool_calls';
+}
+
+const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n)}…`);
+
+/** The tool named by a token: exact name, or an exposed name ending in `__<token>`. */
+function resolveTool(tools: ToolSpec[], token: string): ToolSpec | null {
+  return tools.find((t) => t.name === token) ?? tools.find((t) => t.name.endsWith(`__${token}`)) ?? null;
+}
+
+/**
+ * Tool behaviour when a request offers tools, or null to answer as usual.
+ * - Answer mode: tool results came after the last user message, so say what they returned
+ *   ("From <tool>: \"<first line>\"", or "Okay, I left <tool> alone." when declined or expired).
+ * - Call mode: MOCK_TOOL_RE in the writer's message names offered tools; call each one (never under toolChoice 'none').
+ */
+export function mockToolTurn(req: Pick<CompletionRequest, 'messages' | 'tools' | 'toolChoice'>): MockToolTurn | null {
+  const tools = req.tools ?? [];
+  if (!tools.length) return null;
+  const msgs = req.messages;
+  let lastUser = -1;
+  for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === 'user') { lastUser = i; break; }
+  const after = msgs.slice(lastUser + 1);
+  const results = after.filter((m) => m.role === 'tool');
+
+  if (results.length) {
+    const names = new Map<string, string>();
+    for (const m of after) for (const c of m.toolCalls ?? []) names.set(c.id, c.name);
+    let firstSourceN: string | null = null;
+    const parts = results.map((m) => {
+      const name = names.get(m.toolCallId ?? '') ?? 'that tool';
+      const content = textOf(m);
+      if (/declined|expired/i.test(content)) return `Okay, I left ${name} alone.`;
+      const lines = content.split('\n').map((l) => l.trim()).filter(Boolean);
+      firstSourceN ??= lines.map((l) => /^\[(\d+)\]/.exec(l)?.[1]).find(Boolean) ?? null;
+      return `From ${name}: "${clip(lines[0] ?? '', 120)}"`;
+    });
+    let text = parts.join(' ');
+    if (firstSourceN) text += ` [${firstSourceN}]`;
+    return { text, finishReason: 'stop' };
+  }
+
+  if (lastUser === -1 || req.toolChoice === 'none') return null;
+  const userText = textOf(msgs[lastUser]);
+  const said = readSection(userText, 'MESSAGE') ?? userText;
+  const calls: ToolCall[] = [];
+  for (const m of said.matchAll(new RegExp(MOCK_TOOL_RE.source, MOCK_TOOL_RE.flags))) {
+    const tool = resolveTool(tools, m[1]);
+    if (!tool) continue;
+    calls.push({ id: `call_${calls.length}`, name: tool.name, arguments: m[2] ?? '{}' });
+  }
+  return calls.length ? { text: '', toolCalls: calls, finishReason: 'tool_calls' } : null;
+}
+
 function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
@@ -286,6 +347,7 @@ export class MockProvider implements AiProvider {
   readonly name = 'mock' as const;
   readonly model = 'mock';
   readonly vision = true;
+  readonly tools = true;
   readonly speak?: AiProvider['speak'];
   private readonly delayMs: number;
   private readonly chunkSize: number;
@@ -301,22 +363,34 @@ export class MockProvider implements AiProvider {
     }
   }
 
-  private result(req: CompletionRequest, text: string): CompletionResult {
-    return {
+  private result(req: CompletionRequest, text: string, turn?: MockToolTurn | null): CompletionResult {
+    const out: CompletionResult = {
       text,
       model: this.model,
       usage: { inputTokens: estimateTokens(promptOf(req.messages)), outputTokens: estimateTokens(text) },
     };
+    // Tool fields only when tools were offered, so plain results stay exactly as before.
+    if (req.tools?.length) {
+      out.finishReason = turn?.finishReason ?? 'stop';
+      if (turn?.toolCalls?.length) out.toolCalls = turn.toolCalls;
+    }
+    return out;
+  }
+
+  private answer(req: CompletionRequest): { text: string; turn: MockToolTurn | null } {
+    const turn = mockToolTurn(req);
+    return { text: turn ? turn.text : mockAnswerFor(req), turn };
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
     await wait(this.delayMs, req.signal);
-    return this.result(req, mockAnswerFor(req));
+    const { text, turn } = this.answer(req);
+    return this.result(req, text, turn);
   }
 
   async *stream(req: CompletionRequest): AsyncIterable<StreamChunk> {
     await wait(this.delayMs, req.signal);
-    const text = mockAnswerFor(req);
+    const { text, turn } = this.answer(req);
     // Split on code points so a chunk never ends in half a surrogate pair.
     const chars = Array.from(text);
     for (let i = 0; i < chars.length; i += this.chunkSize) {
@@ -324,6 +398,6 @@ export class MockProvider implements AiProvider {
       yield { type: 'delta', text: chars.slice(i, i + this.chunkSize).join('') };
       await wait(0);
     }
-    yield { type: 'done', result: this.result(req, text) };
+    yield { type: 'done', result: this.result(req, text, turn) };
   }
 }
