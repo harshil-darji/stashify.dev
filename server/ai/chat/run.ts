@@ -1,6 +1,9 @@
 // OWNER: S11 side-chat. One chat turn, end to end (PLAN.md §11 S11, server algorithm):
 // context (whole note or retrieved excerpts) -> cursor paragraph -> web -> other notes ->
 // history with replayed tool results -> explicit memory -> stream -> save -> done.
+// Slice C: the stream is a tool loop (toolLoop.ts) over the writer's connected apps. A turn
+// can pause on an approval (saved with what was shown so far) and resume on the same message
+// (resumeChatTurn); memory and the ghostwriting guard run only when the turn finishes.
 import type { Ctx } from '../../lib/http';
 import type { SseWriter } from '../../lib/sse';
 import type { NoteRow } from '../../notes/access';

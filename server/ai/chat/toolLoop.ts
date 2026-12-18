@@ -17,6 +17,7 @@ import {
   DECLINED_TEXT, approvalFromRow, finishToolCall, insertToolCall, parseToolArgs, type LoopState,
 } from './approvals';
 import { safeStreamLength } from './prompt';
+import { redactSecrets } from '../provider/openai';
 
 export const TOOLS_UNSUPPORTED_TEXT = "Your AI model can't use connected apps, so this answer doesn't use them.";
 export const UNKNOWN_TOOL_TEXT = 'Error: unknown tool';
@@ -169,7 +170,7 @@ export async function callConnector(env: LoopEnv, call: { connectionId: string; 
   try {
     return await env.runtime.callTool(env.ctx, env.userId, call, args, { signal: env.sse.signal });
   } catch (e) {
-    console.error('[chat] app call failed:', e instanceof Error ? e.message : e);
+    console.error('[chat] app call failed:', redactSecrets(e instanceof Error ? e.message : String(e)));
     return { ok: false, text: CALL_FAILED_TEXT, sources: [] };
   }
 }
