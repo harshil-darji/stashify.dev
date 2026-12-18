@@ -266,7 +266,8 @@ Passwords and pairing codes always work; these add to them. See [Signing in](#si
 | `AI_DISABLED` | – | `1` switches all AI features off. Writing and saving keep working, and one calm notice explains it. |
 | `AI_MOCK_DELAY_MS` | `0` | Latency for the mock provider. |
 | `AI_CLI_TIMEOUT_MS` | `120000` | Per-request timeout when the owner's AI runs on a command-line tool (see [Use your AI subscription](#use-your-ai-subscription)). |
-| `CLAUDE_BIN`, `CODEX_BIN`, `GROK_BIN` | `claude`, `codex`, `grok` | Where to find each command-line tool, if it isn't on the server's `PATH`. |
+| `CLAUDE_BIN`, `CODEX_BIN`, `GROK_BIN`, `GEMINI_BIN`, … | each tool's usual command | Where to find a command-line tool, if it isn't on the server's `PATH`. One variable per tool, named after it: see the table in [Use your AI subscription](#use-your-ai-subscription). |
+| `ACP_COMMAND`, `ACP_ARGS`, `ACP_NAME` | – | Another agent that speaks the Agent Client Protocol: its command, its arguments as a JSON array (for example `["acp"]`), and the name to show. |
 
 ### Web search and voice
 
@@ -327,24 +328,39 @@ Check what the app sees at `GET /api/ai/status` (signed in): provider, whether i
 
 ### Use your AI subscription
 
-The owner can run Stashify's AI on their own Claude, ChatGPT or Grok subscription instead of an API key, through the official command-line tool installed on the server:
+The owner can run Stashify's AI on their own subscription (Claude, ChatGPT, Grok, Gemini, Copilot and others) instead of an API key, through the official command-line tool installed on the server. Stashify talks to these tools through a harness taken from Plush (`server/ai/harness/`, Apache-2.0), so each tool is one adapter, and a new tool that speaks the [Agent Client Protocol](https://agentclientprotocol.com) is one more entry in its list.
 
-| Tool | Install it on the server, then sign in in a terminal there |
-|---|---|
-| Claude Code | run `claude`, then type `/login` |
-| Codex | `codex login` |
-| Grok CLI | `grok login` |
+| Tool | Command (override) | Install it on the server, then sign in in a terminal there |
+|---|---|---|
+| Claude Code | `claude` (`CLAUDE_BIN`) | run `claude`, then type `/login` |
+| Codex | `codex` (`CODEX_BIN`) | `codex login` |
+| Grok | `grok` (`GROK_BIN`) | `grok login` |
+| OpenCode | `opencode` (`OPENCODE_BIN`) | `opencode auth login` |
+| Cursor | `cursor-agent` (`CURSOR_BIN`) | `cursor-agent login` |
+| Cline | `cline` (`CLINE_BIN`) | run `cline` and sign in there |
+| Kimi | `kimi` (`KIMI_BIN`) | run `kimi` and sign in there |
+| GitHub Copilot | `copilot` (`COPILOT_BIN`) | run `copilot` and sign in there |
+| Qwen | `qwen` (`QWEN_BIN`) | run `qwen` and sign in there |
+| Hermes | `hermes` (`HERMES_BIN`) | run `hermes` and sign in there |
+| Mistral Vibe | `vibe-acp` (`MISTRAL_BIN`) | run `vibe` and sign in there |
+| Gemini CLI | `gemini` (`GEMINI_BIN`) | run `gemini` and sign in there |
+| DeepSeek Harness | `dsh` (`DEEPSEEK_BIN`) | run `dsh` and sign in there |
+| Factory Droid | `droid` (`DROID_BIN`) | run `droid` and sign in there |
+| Pi | `pi` (`PI_BIN`) | run `pi`, then type `/login` |
+| Your own ACP agent | `ACP_COMMAND` and `ACP_ARGS` | with the agent's own tool |
 
-Then open **Settings › Profile › AI engine** (the owner sees it; nobody else does). Each tool shows whether it is installed and its version, or "Not found on this server". **Test** sends "Reply with OK" through the tool and shows the answer or the reason it failed. Pick the tool to use it, and optionally name a model.
+Then open **Settings › Profile › AI engine** (the owner sees it; nobody else does). Each tool the server finds gets a card with its version, whether it says it is signed in, and the models it lists; the others are listed under "Not on this server" with how to sign in once installed. **Test** sends "Reply with OK" through the tool and shows the answer or the reason it failed. Pick the tool to use it, and optionally name a model. A choice saved by an earlier version (`claude_cli`, `codex_cli`, `grok_cli`) keeps working.
 
 What Stashify does and doesn't do:
 
-- It runs the unmodified tool (`claude -p`, `codex exec`, `grok -p`) with the prompt, once per request, in a fresh empty temporary folder that is deleted afterwards, with no tools of its own (no shell, no file edits), and reads the answer.
+- It runs the unmodified tool in its own protocol (Claude Code's `stream-json`, `codex app-server`, ACP for Grok and the agents above, Pi's RPC mode), one turn per request, in a fresh empty temporary folder that is deleted afterwards, and reads the answer.
+- Every turn is text only: tools off where the tool has a switch for it (`--tools ""`, Codex's shell tools off in a read-only sandbox, `--no-tools`), no MCP servers, no saved session. Any permission request is refused, and if the tool still tries to use a tool, Stashify stops the answer. ACP agents have no switch to turn their tools off, so for them this rests on refusing every request, offering no file or terminal access, passing no MCP servers and the empty folder.
+- Checking a tool runs only the tool's own `--version`, its own sign-in status command or a short protocol handshake.
 - It never runs the sign-in for you, never reads, copies or stores the tool's credentials or tokens, and never asks for them. You sign in through the maker's own flow in a terminal on the server.
-- Only the owner can pick or use it. Each person's AI must run on their own subscription, so members keep the server's connection or their own key.
-- Stashify's own secrets (`SESSION_SECRET`, `SEALING_KEY`, `OWNER_SETUP_TOKEN`, `OPENAI_API_KEY`, `GOOGLE_*`, `SMTP_*`, `BRAVE_API_KEY`) are removed from the tool's environment.
-- Two runs at a time; more wait their turn. A run is stopped after `AI_CLI_TIMEOUT_MS` or when the request is cancelled.
-- Answers arrive whole rather than word by word, pictures are not sent, the side chat can't use connected apps, and server voice is off. Grok CLI takes the prompt as a command-line argument, so very long requests (over about 100 KB) are refused for it.
+- Only the owner can pick or use it, and only while sign-in is required (with sign-in set to "never", anyone with the address acts as the owner, so the tools stay off). Each person's AI must run on their own subscription, so members keep the server's connection or their own key.
+- Stashify's own secrets (`SESSION_SECRET`, `SEALING_KEY`, `OWNER_SETUP_TOKEN`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `GOOGLE_*`, `SMTP_*`, `BRAVE_API_KEY`) are removed from the tool's environment.
+- Two runs at a time; more wait their turn. A run, and everything it started, is stopped after `AI_CLI_TIMEOUT_MS` or when the request is cancelled.
+- Answers stream word by word where the tool sends them that way (ACP agents may still rewrite their answer, so theirs arrives whole). Pictures are not sent, the side chat can't use connected apps, and server voice is off.
 - `AI_DISABLED=1` still switches everything off.
 
 Why not a "Sign in with Claude" or "Sign in with ChatGPT" button? Anthropic doesn't allow other apps to offer Claude.ai sign-in or to route requests through a Claude.ai plan's credentials, and OpenAI limits "Sign in with ChatGPT" for other apps to its approved partners. So subscriptions go through the official command-line tools, and API keys (above, or your own key in Settings › Profile) remain the other way in. Check each tool's own terms for how you may use your plan.
