@@ -72,8 +72,23 @@ Passwords and pairing codes always work; these add to them. See [Signing in](sig
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SEARCH_PROVIDER` | `none` | `searxng`, `brave`, `mock` or `none`. With `none` the Web toggle is disabled with an explanation. |
+| `SEARCH_PROVIDER` | `auto` | `auto`, `brave`, `searxng`, `wikipedia`, `mock` or `none` (`off` works too). Empty means `auto`, so web search works with no setup. With `none` the Web toggle is disabled with an explanation. See [Web search](#web-search) below. |
 | `SEARXNG_URL` | – | Your SearXNG instance (JSON output must be enabled in its settings). |
 | `BRAVE_API_KEY` | – | Brave Search API key. |
+| `WIKIPEDIA_API_URL` | `https://en.wikipedia.org/w/api.php` | The MediaWiki API the keyless search asks. Point it at another language's Wikipedia (for example `https://de.wikipedia.org/w/api.php`). Tests point it at a local stub. |
+| `SEARCH_TIMEOUT_MS` | `8000` | Per-request timeout for Brave, SearXNG and Wikipedia. |
+| `SEARCH_CLI_TIMEOUT_MS` | `60000` | How long a search through the owner's command-line AI tool may take before Wikipedia answers instead. |
 | `TTS_MODEL` | – | Server voice through `{OPENAI_BASE_URL}/audio/speech` (e.g. `tts-1`). Empty → the browser's built-in voices. |
 | `TTS_VOICES` | `alloy,verse,sage,ember` | Voices offered in Settings when `TTS_MODEL` is set. |
+
+### Web search
+
+The Web toggle (per note, and per question in the side chat) works out of the box. With `SEARCH_PROVIDER` unset or `auto`, each search picks a source:
+
+1. **The AI tool's own web search.** When the owner's AI engine is a command-line tool that can search the web itself (Claude Code or Codex, see [Use your AI subscription](ai-providers.md#use-your-ai-subscription)), Stashify runs one separate search turn through it. That turn may use the tool's web search and nothing else: Claude Code runs with `--tools WebSearch` and only its WebSearch ask is approved; Codex runs read-only with its shell tools off and `web_search="live"`. The tool returns the pages it found as JSON, and Stashify keeps them only if a search really ran. It uses your own subscription, like the rest of the tool's answers.
+2. **Wikipedia, with no key.** For every other engine (an API key, a local model, a tool without web search), and whenever the tool's search fails, times out or finds nothing, Stashify asks the Wikipedia search API. It needs no account, but it **only searches Wikipedia articles**, not the wider web. Stashify sends a `Stashify/<version>` User-Agent, makes one request per question, and pauses for a minute (longer if Wikipedia asks) after a 429, 403 or server error.
+
+For full web results from every engine, set `SEARCH_PROVIDER=brave` with `BRAVE_API_KEY`, or `SEARCH_PROVIDER=searxng` with `SEARXNG_URL`. An explicit provider always wins: the AI tool's search and Wikipedia are not used then. `SEARCH_PROVIDER=wikipedia` uses Wikipedia for everyone, and `none` turns web search off.
+
+Search only runs for a question when the Web toggle is on; turning it on is always the writer's choice.
+

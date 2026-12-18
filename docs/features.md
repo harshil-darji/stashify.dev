@@ -46,14 +46,14 @@ Signing in and connecting apps:
 - **The margin bar.** "1 note lost its sentence" and "Show resolved (2)" stay pinned at the top of the right margin while you scroll, so you never have to go to the end of a long note to find them. On narrow screens they sit in the bottom corner.
 - **Steer this note.** Give a note a goal ("quiz me, don't give me answers", "I'm venting, no advice") and the AI follows it.
 - **Reviewers.** Pick a reviewer for each note: a close reader, a Socratic questioner, a line editor, a skeptic, a systems thinker, or a listener for journaling. Write your own; every edit is versioned and old versions can be restored.
-- **Web lookups** (optional, per note). The AI can check claims against a search engine and cites sources as `[1]`.
+- **Web lookups** (optional, per note). The AI can check claims against a search engine and cites sources as `[1]`. It works with no setup: Claude Code and Codex search with their own web search, and every other engine falls back to Wikipedia. Add Brave or SearXNG for full web results ([Web search](configuration.md#web-search)).
 - **Margin layouts.** Cards in both margins, the right margin only, or small marks that open a card. On phones, notes appear inline under their sentence.
 
 ### Side chat
 
 - A note-scoped chat drawer (`Mod-J`) that streams its answers.
 - On long notes it pulls in the parts that matter for each question, so nothing in the middle is missed.
-- Web answers keep their sources, and later questions about "that source" still know what it was.
+- Web answers keep their sources, and later questions about "that source" still know what it was. The **Web** toggle is on offer with no setup.
 - Optional workspace search lets it find facts in your other notes.
 - With [apps connected](connect-apps.md), it can look things up in them on its own, and asks you before anything that would change something there.
 - It only remembers things about you when you ask ("remember that I teach 9th grade"), and shows you what it saved, with undo.
