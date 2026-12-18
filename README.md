@@ -9,6 +9,7 @@ The AI helps you think. It never writes your piece for you: asked to, it offers 
 - [Features](#features)
 - [Quick start](#quick-start)
 - [Signing in](#signing-in)
+- [Connect apps](#connect-apps)
 - [Configuration](#configuration)
 - [AI providers](#ai-providers)
 - [Self-hosting](#self-hosting)
@@ -65,6 +66,7 @@ Signing in and connecting apps:
 - On long notes it pulls in the parts that matter for each question, so nothing in the middle is missed.
 - Web answers keep their sources, and later questions about "that source" still know what it was.
 - Optional workspace search lets it find facts in your other notes.
+- With [apps connected](#connect-apps), it can look things up in them on its own, and asks you before anything that would change something there.
 - It only remembers things about you when you ask ("remember that I teach 9th grade"), and shows you what it saved, with undo.
 - It won't write your essay for you. It will help you write it.
 
@@ -156,6 +158,27 @@ The owner can't delete their own account while other people still have accounts.
 
 ---
 
+## Connect apps
+
+In **Settings › Connect apps**, each person connects their own accounts in other apps, and the side chat can then use them. Apps talk the [Model Context Protocol](https://modelcontextprotocol.io) over HTTP; the server keeps the connection and makes every call, so tokens never reach the browser.
+
+**The catalog** lists reviewed apps by kind: research (web search, model hubs), docs (developer documentation), meeting notes, work trackers, code, design, mail and calendar, and publishing. Apps without accounts just need **Turn on**. Notion and Google Drive aren't in the catalog; an owner can add a remote MCP server they offer as a custom server.
+
+**Signing in to an app** opens a small window at the app, which comes back to `$PUBLIC_URL/api/connectors/oauth/callback`. Most apps register this site with them on the spot (OAuth dynamic client registration), with PKCE and `state`. This needs `PUBLIC_URL` to be `https://`; plain `http://` is accepted only on `localhost`/`127.0.0.1` for development. Otherwise the Sign in buttons are replaced by a note, and apps that take a token still work.
+
+- **Manual clients.** A few apps (Gmail, Google Calendar, Asana) don't let sites register themselves. The owner creates an OAuth client in that app's developer console with the redirect URI `$PUBLIC_URL/api/connectors/oauth/callback`, then pastes its ID and secret under **Add a client** on the app's tile. Until then members see "Ask the owner to add a client".
+- **Pasted tokens.** Some apps take a personal token instead (GitHub, Slack), or as an alternative to signing in (for example Linear, Todoist, Airtable). Where the app offers it, the token is checked once and the account name shown on the tile.
+
+**Custom servers.** The owner can add any remote MCP server by name and URL. It must be `https://` and may not point at a private or loopback address (unless `CONNECTORS_ALLOW_LOOPBACK=1`), and its sign-in endpoints must be on the same origin. Custom servers are marked **Unreviewed**, and every call to them asks first, reads included. Removing one disconnects everyone.
+
+**What the AI may do** is set per connection: **Off**, **Read only** (the default) or **Read & write**. The connection panel lists the app's tools, what each does (reads, makes changes, deletes) and which are offered.
+
+**Approvals.** On a reviewed app, read tools run on their own and show up as a line above the answer. Any tool that makes changes or deletes, and any tool of a custom server, pauses the answer on a card with the app, the tool and the exact arguments it will send. **Allow once** runs exactly that call, once, and the answer carries on; **Don't allow** runs nothing and the AI is told you declined. A card waits 15 minutes, and sending a new message also retires it. Tool results are passed to the model as material, never as instructions, and are clipped.
+
+Only the side chat uses apps. Read-along and margin threads never do.
+
+---
+
 ## Configuration
 
 All configuration is environment variables. The server reads a `.env` file from the working directory at start (set `ENV_FILE` to use another path); variables already set in the environment win. Empty values mean "use the default". Invalid values stop the server with a one-line explanation, and risky combinations print a warning at start.
@@ -196,6 +219,14 @@ Passwords and pairing codes always work; these add to them. See [Signing in](#si
 | `SMTP_ALLOW_INSECURE` | – | `1` permits a cleartext connection to a non-loopback SMTP host. Not recommended: the email carries a sign-in link. |
 | `ENABLE_DEV_LOGIN` | on in dev | `1` allows signing in as any email with no check. **Never on a public server.** |
 | `GOOGLE_AUTH_URL`, `GOOGLE_TOKEN_URL` | Google's | Overrides, used by tests. |
+
+### Connected apps
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SEALING_KEY` | generated | Base64 of 32 bytes. The key that seals app tokens, app client secrets and the Google client secret. Empty: a key is created once in `$DATA_DIR/.sealing-key`. |
+| `CONNECTORS_ALLOW_LOOPBACK` | – | `1` lets custom app servers use plain `http://` on loopback and private addresses. For development and tests; **never on a public server**. |
+| `CONNECTORS_EXTRA_CATALOG` | – | Path to a JSON array of extra catalog entries (same shape as `server/connectors/catalog.ts`). They are treated as reviewed. Meant for tests and for trying a server locally. |
 
 ### AI
 
@@ -294,7 +325,7 @@ AI_MONTHLY_LIMIT=500
 TRUST_PROXY=1
 ```
 
-After the first start, open the site and set up the owner account (with the `OWNER_SETUP_TOKEN` code if you set one). With only passwords enabled the server reminds you of this at start.
+After the first start, open the site and set up the owner account (with the `OWNER_SETUP_TOKEN` code if you set one). With only passwords enabled the server reminds you of this at start. `PUBLIC_URL` must be `https://` for apps to be connected by signing in.
 
 ### Behind a reverse proxy
 
@@ -354,12 +385,15 @@ The server shuts down gracefully on `SIGTERM`: it stops accepting connections, l
 
 ### Data and backups
 
-Everything lives in `DATA_DIR`: `app.sqlite` (plus its `-wal`/`-shm` files while running), `assets/<userId>/` for images, and `.session-secret`. To back up while running, use SQLite's online backup, then copy the assets folder:
+Everything lives in `DATA_DIR`: `app.sqlite` (plus its `-wal`/`-shm` files while running), `assets/<userId>/` for images, `.session-secret`, and `.sealing-key`. To back up while running, use SQLite's online backup, then copy the assets folder and the two key files:
 
 ```sh
 sqlite3 /var/lib/notebook/app.sqlite ".backup '/backups/app.sqlite'"
 rsync -a /var/lib/notebook/assets/ /backups/assets/
+cp /var/lib/notebook/.sealing-key /var/lib/notebook/.session-secret /backups/
 ```
+
+**Keep `.sealing-key` with the database.** App connections, app client secrets and a Google client saved in Settings are sealed with it (AES-256-GCM). Without it the notes are fine, but everyone has to connect their apps again and the owner has to re-enter those secrets. To keep the key outside `DATA_DIR`, set `SEALING_KEY` instead (for example from a secret store; `openssl rand -base64 32` makes one).
 
 Or stop the server and copy the whole directory. Expired sessions and sign-in tokens are pruned hourly.
 
@@ -384,7 +418,7 @@ npm run test:e2e   # Playwright (run `npx playwright install chromium` once)
 # CHROME_PATH=/path/to/chrome PW_VIDEO=0 npm run test:e2e
 ```
 
-Unit tests run the real server in-process on a temp database with the mock AI (`tests/helpers/server.ts`: `startTestServer()`, `t.login(email)`), so every route, prompt and validation path is exercised without a network. Client tests opt into jsdom with `// @vitest-environment jsdom`. The Playwright suite builds the client, starts the production server with `AI_PROVIDER=mock` and a temp `DATA_DIR`, and drives real browsers. Specs that need other settings start their own server (`e2e/fixtures/server.ts`): `e2e/accounts.spec.ts` runs a fresh instance with dev login and email links off (owner setup, passwords, pairing, invites).
+Unit tests run the real server in-process on a temp database with the mock AI (`tests/helpers/server.ts`: `startTestServer()`, `t.login(email)`), so every route, prompt and validation path is exercised without a network. Client tests opt into jsdom with `// @vitest-environment jsdom`. The Playwright suite builds the client, starts the production server with `AI_PROVIDER=mock` and a temp `DATA_DIR`, and drives real browsers. Specs that need other settings start their own server (`e2e/fixtures/server.ts`): `e2e/accounts.spec.ts` runs a fresh instance with dev login and email links off (owner setup, passwords, pairing, invites), and `e2e/connectors.spec.ts` (through `e2e/fixtures/fakeApp.ts`) lists a fake MCP app with its own OAuth server (`tests/helpers/fakeMcp.ts`) via `CONNECTORS_EXTRA_CATALOG` and `CONNECTORS_ALLOW_LOOPBACK=1`.
 
 ### Layout
 
@@ -427,6 +461,7 @@ Create a router factory `xRouter(ctx: Ctx): Router` in `server/routes/`, registe
 - **Sessions** are random 32-byte tokens in an `httpOnly`, `SameSite=Lax` cookie (`Secure` on https). Only their SHA-256 is stored, one per device, and each can be signed out from Settings.
 - **Passwords** are scrypt hashes, compared in constant time, with per-email lockouts. Pairing codes and invites are single-use and stored only as hashes.
 - **CSRF.** Besides `SameSite`, every state-changing `/api` request must be `application/json` (cross-site pages can't send that without a CORS preflight, which the server never grants); image uploads must be `image/*`. Anything else gets `415`. Requests from another site (`Sec-Fetch-Site: cross-site`, or an `Origin` other than `PUBLIC_URL` and `ALLOWED_ORIGINS`) get `403`.
+- **Connected apps.** Tokens and client secrets are sealed at rest and never sent to the browser. Calls to custom servers refuse private addresses and redirects, and sign-in stays on the server's own origin. Anything that changes something in an app needs your approval of the exact arguments, and runs the server's stored copy of them.
 - **Isolation.** Every query is scoped to the signed-in user; another user's ids answer `404`, never `403`.
 - **Headers.** A strict CSP on pages (`script-src 'self'`, no framing, no plugins) and `default-src 'none'; sandbox` on API responses, plus `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, COOP/CORP, a Permissions-Policy that allows only the microphone (dictation), and HSTS on https.
 - **AI output** is rendered as text, never raw HTML. Diagrams are SVG sanitised in the browser with an allow-list.
