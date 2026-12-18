@@ -6,11 +6,17 @@
 //   AI_PROVIDER=none   -> null, unless the user saved their own key (then OpenAI-compatible with it)
 // A user's own key (users.openai_key) always overrides the server key for 'openai'.
 // Local servers (Ollama, LM Studio, vLLM) work without a key; api.openai.com needs one.
+// The OWNER may instead pick an engine (settings/aiEngine.ts): 'server' ignores their own key,
+// and a CLI engine runs their own signed-in Claude Code / Codex / Grok CLI (cli/). Nobody else
+// can pick or reach a CLI engine. The kill switch (AI_DISABLED) still wins over everything.
 import type { Ctx } from '../../lib/http';
 import type { AiProvider } from './types';
+import type { CliEngine } from '../../../shared/aiEngine';
 import { MockProvider } from './mock';
 import { OpenAiProvider } from './openai';
+import { CliProvider, DEFAULT_CLI_TIMEOUT_MS } from './cli';
 import { getOwnAi } from '../../settings/ownAi';
+import { cliEngineFor, ownKeyAllowed } from '../../settings/aiEngine';
 
 export type { AiProvider } from './types';
 export { ProviderError } from './types';
@@ -35,6 +41,7 @@ export function keyRequired(baseUrl: string): boolean {
 /** The user's own API key, if they saved one in Settings. Never logged. */
 export function userApiKey(ctx: Ctx, userId: string | null): string | null {
   if (!userId) return null;
+  if (!ownKeyAllowed(ctx, userId)) return null;
   try {
     const row = ctx.db.prepare('SELECT openai_key FROM users WHERE id = ?').get(userId) as { openai_key: string | null } | undefined;
     const key = row?.openai_key?.trim();
@@ -49,6 +56,7 @@ export function unavailableReason(ctx: Ctx, userId: string | null): 'disabled' |
   const ai = ctx.config.ai;
   if (ai.disabled) return 'disabled';
   if (override !== undefined) return override ? null : 'none';
+  if (cliEngineFor(ctx, userId)) return null;
   if (ai.provider === 'mock') return null;
   const own = userApiKey(ctx, userId);
   if (ai.provider === 'none' && !own) return 'none';
@@ -64,11 +72,13 @@ export function getProvider(ctx: Ctx, userId: string | null): AiProvider | null 
   const ai = ctx.config.ai;
   if (override !== undefined) return ai.disabled ? null : override;
   if (unavailableReason(ctx, userId)) return null;
+  const cli = cliEngineFor(ctx, userId);
+  if (cli) return cliProvider(ctx, cli.engine, cli.model);
   const tts = ctx.config.tts.model;
   if (ai.provider === 'mock') return new MockProvider({ delayMs: ai.mockDelayMs, tts: !!tts });
   // A user's own connection (Settings > Profile): their key, and their base URL / model only
   // together with that key, so the server's key never goes to a user-chosen URL.
-  const own = userId ? getOwnAi(ctx, userId) : null;
+  const own = userId && ownKeyAllowed(ctx, userId) ? getOwnAi(ctx, userId) : null;
   return new OpenAiProvider({
     baseUrl: own?.baseUrl || ai.baseUrl,
     apiKey: own?.apiKey ?? userApiKey(ctx, userId) ?? ai.apiKey,
@@ -77,4 +87,15 @@ export function getProvider(ctx: Ctx, userId: string | null): AiProvider | null 
     timeoutMs: ai.timeoutMs,
     ttsModel: tts,
   });
+}
+
+/** The command for each CLI engine (CLAUDE_BIN / CODEX_BIN / GROK_BIN, else its usual name). */
+export function cliBins(ctx: Ctx): Record<CliEngine, string> {
+  const c = ctx.config.aiCli;
+  return { claude_cli: c?.claudeBin ?? 'claude', codex_cli: c?.codexBin ?? 'codex', grok_cli: c?.grokBin ?? 'grok' };
+}
+
+/** A provider for one CLI engine. Callers must have checked that the user is the owner. */
+export function cliProvider(ctx: Ctx, engine: CliEngine, model: string | null): CliProvider {
+  return new CliProvider({ engine, bin: cliBins(ctx)[engine], model, timeoutMs: ctx.config.aiCli?.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS });
 }

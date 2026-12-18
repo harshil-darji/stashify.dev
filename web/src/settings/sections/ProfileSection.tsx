@@ -1,4 +1,4 @@
-// OWNER: S14 settings-memory. Name, email, own AI connection, sign out, delete account.
+// OWNER: S14 settings-memory. Name, email, own AI connection, AI engine (owner only), sign out, delete account.
 import { useEffect, useState, type FormEvent } from 'react';
 import { useStore } from '../../lib/store';
 import { api, ApiError } from '../../lib/api';
@@ -9,6 +9,7 @@ import { AI_CALL_NAME, APP_NAME } from '../../../../shared/brand';
 import { DISPLAY_NAME_MAX } from '../../../../server/settings/contract';
 import { SetRow, findItem } from '../controls';
 import { patchSettings, settingsApi, settingsStore } from '../settingsStore';
+import { AiEngineRow } from './AiEngineRow';
 
 const S = 'profile';
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'That did not save. Check your connection and try again.');
@@ -250,6 +251,7 @@ export function ProfileSection() {
         {() => <span className="set-value" data-testid="set-email">{data.profile.email}</span>}
       </SetRow>
       <OwnKeyRow />
+      <AiEngineRow />
       <SignOutRow />
       <DeleteRow email={data.profile.email} />
     </>

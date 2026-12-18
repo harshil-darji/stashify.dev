@@ -248,7 +248,8 @@ export interface UsageInfo {
 
 export interface AiStatus {
   enabled: boolean;
-  provider: 'openai' | 'mock' | 'none';
+  /** The *_cli values mean the owner's own command-line tool (shared/aiEngine.ts). */
+  provider: 'openai' | 'mock' | 'none' | 'claude_cli' | 'codex_cli' | 'grok_cli';
   model: string | null;
   vision: boolean;
   webSearch: boolean;

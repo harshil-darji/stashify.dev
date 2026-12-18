@@ -58,6 +58,8 @@ export interface Config {
    *   trustedHosts: SIGN_IN_TRUSTED_HOSTS, hostnames besides PUBLIC_URL's that may sign in automatically.
    */
   signIn?: { mode: SignInMode | null; trustProxyHeaders: boolean; trustedHosts: string[] };
+  /** The owner's own command-line AI tools: AI_CLI_TIMEOUT_MS, CLAUDE_BIN, CODEX_BIN, GROK_BIN. */
+  aiCli?: { timeoutMs: number; claudeBin: string; codexBin: string; grokBin: string };
 }
 
 /** Thrown for invalid configuration; the message is safe to print. */
@@ -236,6 +238,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       mode: str(env, 'SIGN_IN_MODE') === undefined ? null : oneOf(env, 'SIGN_IN_MODE', ['always', 'home', 'never'] as const, 'always'),
       trustProxyHeaders: trustsProxyHeaders(str(env, 'TRUST_PROXY')),
       trustedHosts: parseTrustedHosts(str(env, 'SIGN_IN_TRUSTED_HOSTS')),
+    },
+    aiCli: {
+      timeoutMs: int(env, 'AI_CLI_TIMEOUT_MS', 120000, 1),
+      claudeBin: str(env, 'CLAUDE_BIN') ?? 'claude',
+      codexBin: str(env, 'CODEX_BIN') ?? 'codex',
+      grokBin: str(env, 'GROK_BIN') ?? 'grok',
     },
     ...overrides,
   };

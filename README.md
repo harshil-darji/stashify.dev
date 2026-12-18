@@ -37,6 +37,7 @@ Signing in and connecting apps:
 | ![Settings: Sign-in & devices, with a pairing code](docs/screenshots/settings-devices.png) | ![Settings: People & access](docs/screenshots/settings-access.png) |
 | ![Settings: Connect apps with one app connected](docs/screenshots/settings-apps.png) | ![A connection: access level and tools](docs/screenshots/settings-apps-connection.png) |
 | ![The side chat asking before an app call that makes changes](docs/screenshots/chat-approval.png) | ![Sign-in with every method on (development)](docs/screenshots/signin.png) |
+| ![Settings: AI engine, using the owner's own command-line tool](docs/screenshots/settings-ai-engine.png) | |
 
 ## Features
 
@@ -264,6 +265,8 @@ Passwords and pairing codes always work; these add to them. See [Signing in](#si
 | `AI_MONTHLY_LIMIT` | unlimited | Counted AI replies per user per calendar month. Silence and failures don't count. |
 | `AI_DISABLED` | – | `1` switches all AI features off. Writing and saving keep working, and one calm notice explains it. |
 | `AI_MOCK_DELAY_MS` | `0` | Latency for the mock provider. |
+| `AI_CLI_TIMEOUT_MS` | `120000` | Per-request timeout when the owner's AI runs on a command-line tool (see [Use your AI subscription](#use-your-ai-subscription)). |
+| `CLAUDE_BIN`, `CODEX_BIN`, `GROK_BIN` | `claude`, `codex`, `grok` | Where to find each command-line tool, if it isn't on the server's `PATH`. |
 
 ### Web search and voice
 
@@ -321,6 +324,30 @@ OPENAI_API_KEY=<the --api-key you set, or any value>
 **Any other OpenAI-compatible service** (OpenRouter, Together, Groq, a corporate gateway, …): set `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODEL` the same way.
 
 Check what the app sees at `GET /api/ai/status` (signed in): provider, whether it is enabled, web search and voice availability.
+
+### Use your AI subscription
+
+The owner can run Stashify's AI on their own Claude, ChatGPT or Grok subscription instead of an API key, through the official command-line tool installed on the server:
+
+| Tool | Install it on the server, then sign in in a terminal there |
+|---|---|
+| Claude Code | run `claude`, then type `/login` |
+| Codex | `codex login` |
+| Grok CLI | `grok login` |
+
+Then open **Settings › Profile › AI engine** (the owner sees it; nobody else does). Each tool shows whether it is installed and its version, or "Not found on this server". **Test** sends "Reply with OK" through the tool and shows the answer or the reason it failed. Pick the tool to use it, and optionally name a model.
+
+What Stashify does and doesn't do:
+
+- It runs the unmodified tool (`claude -p`, `codex exec`, `grok -p`) with the prompt, once per request, in a fresh empty temporary folder that is deleted afterwards, with no tools of its own (no shell, no file edits), and reads the answer.
+- It never runs the sign-in for you, never reads, copies or stores the tool's credentials or tokens, and never asks for them. You sign in through the maker's own flow in a terminal on the server.
+- Only the owner can pick or use it. Each person's AI must run on their own subscription, so members keep the server's connection or their own key.
+- Stashify's own secrets (`SESSION_SECRET`, `SEALING_KEY`, `OWNER_SETUP_TOKEN`, `OPENAI_API_KEY`, `GOOGLE_*`, `SMTP_*`, `BRAVE_API_KEY`) are removed from the tool's environment.
+- Two runs at a time; more wait their turn. A run is stopped after `AI_CLI_TIMEOUT_MS` or when the request is cancelled.
+- Answers arrive whole rather than word by word, pictures are not sent, the side chat can't use connected apps, and server voice is off. Grok CLI takes the prompt as a command-line argument, so very long requests (over about 100 KB) are refused for it.
+- `AI_DISABLED=1` still switches everything off.
+
+Why not a "Sign in with Claude" or "Sign in with ChatGPT" button? Anthropic doesn't allow other apps to offer Claude.ai sign-in or to route requests through a Claude.ai plan's credentials, and OpenAI limits "Sign in with ChatGPT" for other apps to its approved partners. So subscriptions go through the official command-line tools, and API keys (above, or your own key in Settings › Profile) remain the other way in. Check each tool's own terms for how you may use your plan.
 
 ---
 

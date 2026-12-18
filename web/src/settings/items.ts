@@ -34,7 +34,7 @@ export const SECTION_ITEMS: Record<string, SettingItem[]> = {
   profile: [
     { id: 'displayName', label: 'Your name', keywords: ['name', 'display', 'profile'] },
     { id: 'email', label: 'Email', keywords: ['email', 'address', 'account'] },
-    { id: 'ownKey', label: 'Your own AI key', keywords: ['api', 'key', 'openai', 'model', 'base url', 'endpoint', 'ollama', 'provider', 'token'] },
+    { id: 'ownKey', label: 'Your own AI key', keywords: ['api', 'key', 'openai', 'model', 'base url', 'endpoint', 'ollama', 'provider', 'token', 'engine', 'subscription', 'claude', 'codex', 'grok', 'cli'] },
     { id: 'signOut', label: 'Sign out', keywords: ['log out', 'logout', 'sign out', 'leave'] },
     { id: 'deleteAccount', label: 'Delete account', keywords: ['remove', 'erase', 'close account', 'delete', 'data'] },
   ],

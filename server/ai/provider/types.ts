@@ -1,4 +1,6 @@
 // OWNER: S04 ai-provider. Frozen contract used by S05 (tasks), S11 (chat), S18 (tts).
+import type { CliEngine } from '../../../shared/aiEngine';
+
 export type ContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string } }; // data: URL
@@ -52,7 +54,8 @@ export interface CompletionResult {
 export type StreamChunk = { type: 'delta'; text: string } | { type: 'done'; result: CompletionResult };
 
 export interface AiProvider {
-  readonly name: 'openai' | 'mock';
+  /** 'claude_cli' | 'codex_cli' | 'grok_cli': the owner's own command-line tool (cli/). */
+  readonly name: 'openai' | 'mock' | CliEngine;
   readonly model: string;
   readonly vision: boolean;
   complete(req: CompletionRequest): Promise<CompletionResult>;

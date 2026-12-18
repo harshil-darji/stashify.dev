@@ -9,6 +9,7 @@ import type { SpeakStatus } from '../../shared/api';
 import { getProvider } from '../ai/provider';
 import { ProviderError } from '../ai/provider/types';
 import { getOwnAi } from '../settings/ownAi';
+import { ownKeyAllowed } from '../settings/aiEngine';
 
 /** Longest text one request may speak. */
 export const MAX_SPEAK_CHARS = 4000;
@@ -99,7 +100,8 @@ export async function synthesize(
 
 function ownConnection(ctx: Ctx, userId: string): { apiKey: string; baseUrl: string | null } | null {
   try {
-    return getOwnAi(ctx, userId);
+    // The owner may have picked the server's provider over their own key.
+    return ownKeyAllowed(ctx, userId) ? getOwnAi(ctx, userId) : null;
   } catch {
     return null;
   }
