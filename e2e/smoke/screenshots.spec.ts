@@ -230,6 +230,28 @@ test.describe('screenshots', () => {
     await shot(page, 'note-dark');
   });
 
+  test('link popover on a link in a note', async ({ page, signIn, createNote, openNote }) => {
+    await signIn({ email: 'ines.moreau@example.com', name: 'Ines Moreau' });
+    const id = await createNote({
+      title: 'Sourdough log',
+      markdown: [
+        '## Starter, week two',
+        '',
+        'Fed the starter at 9 and it doubled by 2. The [hydration guide](https://example.com/bread/hydration) says to drop to 70% for a tighter crumb.',
+        '',
+        '- Rye flour makes it livelier',
+        '- A cooler shelf slows it down',
+      ].join('\n'),
+    });
+    await openNote(id);
+    // A plain click puts the caret in the link; the card shows under it.
+    await page.locator(`${sel.editor} a`, { hasText: 'hydration guide' }).click();
+    const pop = page.getByTestId('link-popover');
+    await expect(pop).toHaveClass(/is-placed/);
+    await expect(pop.getByTestId('link-popover-url')).toHaveText('https://example.com/bread/hydration');
+    await shot(page, 'link-popover', { fullPage: false });
+  });
+
   test('error details next to a failed chat answer, light and dark', async ({ page, signIn, createNote, openNote }) => {
     await signIn({ email: 'sam.rivera@example.com', name: 'Sam Rivera' });
     const id = await createNote({ title: 'Kitchen science', markdown: SAMPLE_NOTE });

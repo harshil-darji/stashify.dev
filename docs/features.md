@@ -11,7 +11,7 @@ Taken by the e2e smoke run (`npx playwright test e2e/smoke`) against the product
 | ![Welcome note with a margin question and diagram](screenshots/welcome-note.png) | ![A margin question and reply](screenshots/note-thread-reply.png) |
 | ![Side chat scoped to the note](screenshots/side-chat.png) | ![Dark mode](screenshots/note-dark.png) |
 | ![Settings](screenshots/settings.png) | ![Phone: cards under the sentence](screenshots/phone-inline-cards.png) |
-| ![Web search with no setup: the side chat cites pages found by the AI tool's own web search](screenshots/web-search.png) | |
+| ![Web search with no setup: the side chat cites pages found by the AI tool's own web search](screenshots/web-search.png) | ![The link popover under a link in a note: the address with Open, Copy, Edit and Remove](screenshots/link-popover.png) |
 
 Signing in and connecting apps:
 
@@ -35,6 +35,7 @@ Signing in and connecting apps:
 - **Markdown in, structure out.** Paste Markdown and get real headings, nested lists, task lists, quotes, code blocks with highlighting, tables and math (inline `$…$` and block `$$…$$`, rendered with KaTeX).
 - **Slash menu** (`/`) for block types, tables, task lists, math, dividers and images.
 - **Selection toolbar** for block type, bold/italic/underline/strike/code, links, seven ink colours, and the AI actions below.
+- **Links.** Typed or pasted URLs and Markdown `[text](url)` links become links. A click puts the caret in a link and shows a small card with its address and Open, Copy, Edit and Remove; `Mod`-click opens it in a new tab. Only web and email links are ever linked or opened.
 - **Images.** Paste or drop images into a note. They are stored per user on your server, and vision-capable models can see them.
 
 ### The AI in the margin
@@ -100,6 +101,7 @@ Signing in and connecting apps:
 | `Mod-\` | Sidebar |
 | `Mod-,` | Settings |
 | `Mod-Enter` | Look at the selection |
+| `Mod`-click a link | Open it in a new tab |
 | `Esc` | Close the top overlay |
 
 `Mod` is `Cmd` on macOS and `Ctrl` elsewhere.
