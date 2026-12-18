@@ -194,7 +194,12 @@ describe('SettingsDialog', () => {
     expect(screen.queryByTestId('settings-nav-help')).toBeNull();
 
     fireEvent.change(search, { target: { value: 'api key' } });
-    expect(screen.getByTestId('settings-section-profile')).toBeTruthy();
+    expect(screen.getByTestId('settings-section-ai')).toBeTruthy();
+    expect(screen.queryByTestId('settings-section-profile')).toBeNull();
+
+    // The local command-line tools are found by name.
+    fireEvent.change(search, { target: { value: 'claude' } });
+    expect(screen.getByTestId('settings-section-ai')).toBeTruthy();
     expect(screen.queryByTestId('settings-section-appearance')).toBeNull();
 
     fireEvent.change(search, { target: { value: 'zzzz' } });
@@ -274,9 +279,9 @@ describe('About you', () => {
   });
 });
 
-describe('Profile: own key', () => {
+describe('AI: own key', () => {
   it('saves a key, then only ever shows its hint', async () => {
-    render(<SettingsDialog section="profile" />);
+    render(<SettingsDialog section="ai" />);
     const input = await screen.findByTestId('own-key-input');
     const KEY = 'sk-live-0123456789abcdefWXYZ';
     fireEvent.change(input, { target: { value: KEY } });

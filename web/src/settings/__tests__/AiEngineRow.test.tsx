@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// Settings › Profile › AI engine against a mocked fetch (run: npx vitest run web/src/settings).
+// Settings › AI › AI engine against a mocked fetch (run: npx vitest run web/src/settings).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AiEngineRow } from '../sections/AiEngineRow';
+import { AiEngineRow, AI_ENGINE_MEMBER_NOTE } from '../sections/AiEngineRow';
 import { sessionStore } from '../../state/session';
 import { AI_ENGINE_EXPLAINER, type AiEngineState } from '../../../../shared/aiEngine';
 import type { AuthState } from '../../../../shared/auth';
@@ -119,20 +119,20 @@ describe('AiEngineRow', () => {
     expect(screen.getByTestId('ai-engine-missing').textContent).toContain('Not on this server (1)');
   });
 
-  it('members see nothing and never ask', async () => {
+  it('members see who picks the AI and never ask', async () => {
     setRole('member');
-    const { container } = render(<AiEngineRow />);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(container.innerHTML).toBe('');
+    render(<AiEngineRow />);
+    expect((await screen.findByTestId('ai-engine-member')).textContent).toBe(AI_ENGINE_MEMBER_NOTE);
+    expect(screen.queryByTestId('ai-engine')).toBeNull();
     expect(calls).toHaveLength(0);
   });
 
-  it('a 403 (not the owner) shows nothing', async () => {
+  it('a 403 (not the owner) shows the same note and no choices', async () => {
     sessionStore.patch({ auth: null });
     respond = () => ({ status: 403, body: { error: 'owner_only', message: 'Only the owner of this site can do that.' } });
-    const { container } = render(<AiEngineRow />);
+    render(<AiEngineRow />);
     await waitFor(() => expect(calls).toHaveLength(1));
-    await new Promise((r) => setTimeout(r, 20));
-    expect(container.innerHTML).toBe('');
+    expect(await screen.findByTestId('ai-engine-member')).toBeTruthy();
+    expect(screen.queryByTestId('ai-engine')).toBeNull();
   });
 });

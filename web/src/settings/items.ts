@@ -31,10 +31,13 @@ export const SECTION_ITEMS: Record<string, SettingItem[]> = {
   'about-you': [
     { id: 'memory', label: `What ${AI_CALL_NAME} knows about you`, keywords: ['memory', 'remember', 'about me', 'context', 'personal', 'facts', 'forget'] },
   ],
+  ai: [
+    { id: 'aiEngine', label: 'AI engine', keywords: ['engine', 'subscription', 'claude', 'claude code', 'codex', 'chatgpt', 'grok', 'gemini', 'opencode', 'copilot', 'cursor', 'pi', 'acp', 'cli', 'command line', 'model', 'local'] },
+    { id: 'ownKey', label: 'Your own AI key', keywords: ['api', 'key', 'openai', 'model', 'base url', 'endpoint', 'ollama', 'lm studio', 'openrouter', 'provider', 'token'] },
+  ],
   profile: [
     { id: 'displayName', label: 'Your name', keywords: ['name', 'display', 'profile'] },
     { id: 'email', label: 'Email', keywords: ['email', 'address', 'account'] },
-    { id: 'ownKey', label: 'Your own AI key', keywords: ['api', 'key', 'openai', 'model', 'base url', 'endpoint', 'ollama', 'provider', 'token', 'engine', 'subscription', 'claude', 'codex', 'grok', 'cli'] },
     { id: 'signOut', label: 'Sign out', keywords: ['log out', 'logout', 'sign out', 'leave'] },
     { id: 'deleteAccount', label: 'Delete account', keywords: ['remove', 'erase', 'close account', 'delete', 'data'] },
   ],

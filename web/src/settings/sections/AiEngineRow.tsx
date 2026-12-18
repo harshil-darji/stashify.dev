@@ -1,4 +1,4 @@
-// Settings › Profile › AI engine. Owner only: run the AI on the server's own connection, the
+// Settings › AI › AI engine. Owner only: run the AI on the server's own connection, the
 // owner's own key, or the owner's own subscription through a command-line tool installed on the
 // server (Claude Code, Codex, Grok, Gemini CLI and the others the server's harness lists).
 // Tools the server finds get a card each; the rest are listed under "Not on this server" with
@@ -14,15 +14,13 @@ import {
   type AiEngine, type AiEnginePatch, type AiEngineState, type AiEngineTestResponse, type CliEngine, type CliEngineInfo,
 } from '../../../../shared/aiEngine';
 import { SetRow } from '../controls';
-import type { SettingItem } from '../items';
+import { SECTION_ITEMS, type SettingItem } from '../items';
 import './aiEngine.css';
 
-/** Not in SECTION_ITEMS on purpose: members get no new search hits for a row they can't see. */
-export const AI_ENGINE_ITEM: SettingItem = {
-  id: 'aiEngine',
-  label: 'AI engine',
-  keywords: ['engine', 'subscription', 'claude', 'claude code', 'codex', 'chatgpt', 'grok', 'gemini', 'opencode', 'copilot', 'cursor', 'pi', 'acp', 'cli', 'command line', 'model'],
-};
+export const AI_ENGINE_ITEM: SettingItem = SECTION_ITEMS.ai.find((i) => i.id === 'aiEngine')!;
+
+/** What a member sees in place of the choice: the owner picks the engine for the whole site. */
+export const AI_ENGINE_MEMBER_NOTE = 'The owner of this site chooses which AI runs here. You can still use your own API key below.';
 
 export const aiEngineApi = {
   get: () => request<AiEngineState>('GET', AI_ENGINE_ROUTES.engine),
@@ -152,7 +150,7 @@ function MissingTool({ info }: { info: CliEngineInfo }) {
 
 export function AiEngineRow() {
   const member = useStore(sessionStore, (s) => s.auth?.role === 'member');
-  // Saving or removing the own key above changes which choices make sense: ask again.
+  // Saving or removing the own key below changes which choices make sense: ask again.
   const hasKey = useStore(settingsStore, (s) => s.data?.ownAi.hasKey ?? false);
   const [data, setData] = useState<AiEngineState | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'hidden' | 'error'>(member ? 'hidden' : 'loading');
@@ -174,7 +172,14 @@ export function AiEngineRow() {
     return () => { live = false; };
   }, [member, attempt, hasKey]);
 
-  if (state === 'hidden' || state === 'loading') return null;
+  if (state === 'loading') return null;
+  if (state === 'hidden') {
+    return (
+      <SetRow item={AI_ENGINE_ITEM}>
+        {() => <p className="set-muted" data-testid="ai-engine-member">{AI_ENGINE_MEMBER_NOTE}</p>}
+      </SetRow>
+    );
+  }
   if (state === 'error' || !data) {
     return (
       <p className="set-error" role="alert">
@@ -218,7 +223,7 @@ export function AiEngineRow() {
             <input type="radio" name="ai-engine" value="own_key" checked={data.engine === 'own_key'} disabled={busy || !data.hasOwnKey}
               onChange={() => pick('own_key', 'your own key')} data-testid="ai-engine-own_key" />
             <span className="aie-name">Your own key</span>
-            <span className="aie-found">{data.hasOwnKey ? 'Saved above' : 'Add a key above first'}</span>
+            <span className="aie-found">{data.hasOwnKey ? 'Saved below' : 'Add a key below first'}</span>
           </label>
           {data.cliPaused && (
             <p className="set-error" role="note" data-testid="ai-engine-paused">
