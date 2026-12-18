@@ -1,0 +1,34 @@
+/* Settings › Profile › AI engine. Tokens only (styles/tokens.css); classes prefixed .aie-.
+   Builds on settings.css (.set-*). */
+.aie { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+
+.aie-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.aie-card.is-on { border-color: var(--ink); background: var(--paper-raised); }
+
+.aie-pick {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: center;
+  cursor: pointer;
+}
+.aie-card > .aie-pick { padding: 0; }
+.aie-pick input { accent-color: var(--ink); margin: 0; }
+.aie-pick input:disabled { cursor: not-allowed; }
+.aie-name { font-size: 14px; color: var(--ink); font-weight: 600; }
+.aie-found { grid-column: 2; font-size: 13px; color: var(--graphite); overflow-wrap: anywhere; }
+
+.aie-signin { margin: 0; font-size: 13px; color: var(--graphite); }
+
+.aie-model { display: flex; align-items: flex-end; gap: 8px; }
+.aie-model .set-field { flex: 1; min-width: 0; }
+.aie-card .set-status, .aie-card .set-error { margin: 0; }
