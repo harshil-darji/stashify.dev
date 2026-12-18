@@ -1,6 +1,7 @@
 // OWNER: Slice E (web connect apps). Paste an access token for an app. The token is sent once
 // and never shown again.
 import { useId, useState, type FormEvent } from 'react';
+import { safeUrl } from '../../../shared/url';
 
 export function TokenForm(props: {
   appName: string;
@@ -11,6 +12,7 @@ export function TokenForm(props: {
   onCancel(): void;
 }) {
   const [token, setToken] = useState('');
+  const helpUrl = safeUrl(props.helpUrl);
   const [busy, setBusy] = useState(false);
   const id = useId();
 
@@ -46,10 +48,10 @@ export function TokenForm(props: {
       </label>
       <p className="apps-hint" id={`${id}-hint`}>
         {props.hint}
-        {props.helpUrl && (
+        {helpUrl && (
           <>
             {' '}
-            <a href={props.helpUrl} target="_blank" rel="noreferrer noopener" data-testid="app-token-help">Where to find it</a>
+            <a href={helpUrl} target="_blank" rel="noreferrer noopener" data-testid="app-token-help">Where to find it</a>
           </>
         )}
       </p>

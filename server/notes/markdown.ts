@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import { BLOCK_ID_ATTR, TEXTBLOCK_TYPES, Y_BODY_FIELD, Y_TITLE_FIELD } from '../../shared/doc';
+import { safeUrl } from '../../shared/url';
 
 // ---------- intermediate tree ----------
 
@@ -67,12 +68,8 @@ function sameMarks(a: Marks, b: Marks): boolean {
   return ka.every((k) => k in b && JSON.stringify(a[k]) === JSON.stringify(b[k]));
 }
 
-const safeHref = (url: string): string | null => {
-  const u = url.trim().replace(/^<|>$/g, '').split(/\s+/)[0] ?? '';
-  if (!u) return null;
-  if (/^(javascript|vbscript|data):/i.test(u)) return null;
-  return u;
-};
+/** The URL of a Markdown link target (`<url>` or `url "title"`), when it may be opened. */
+const safeHref = (url: string): string | null => safeUrl(url.trim().replace(/^<|>$/g, '').split(/\s+/)[0] ?? '');
 
 /** Parse one line-run of inline Markdown into text runs and leaf nodes. */
 export function parseInline(s: string, marks: Marks = {}): Inline[] {

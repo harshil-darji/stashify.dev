@@ -2,6 +2,7 @@
 // and the next step for its sign-in kind.
 import { useState } from 'react';
 import type { ConnectionView } from '../../../shared/connectors';
+import { safeUrl } from '../../../shared/url';
 import { connectorsApi, connectorErrorText } from '../lib/connectorsApi';
 import { ClientForm } from './ClientForm';
 import { ConnectionPanel } from './ConnectionPanel';
@@ -36,6 +37,7 @@ export function AppTile(props: { item: AppItem; connection: ConnectionView | nul
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const docsUrl = safeUrl(item.docsUrl);
 
   const status = connection?.status ?? 'none';
   const isOAuth = item.auth === 'oauth';
@@ -113,8 +115,8 @@ export function AppTile(props: { item: AppItem; connection: ConnectionView | nul
           </div>
           <p className="apps-tile-desc">{item.description}</p>
           {item.url && <p className="apps-tile-url"><code>{item.url}</code></p>}
-          {item.docsUrl && (
-            <a className="apps-docs" href={item.docsUrl} target="_blank" rel="noreferrer noopener" data-testid="app-docs">
+          {docsUrl && (
+            <a className="apps-docs" href={docsUrl} target="_blank" rel="noreferrer noopener" data-testid="app-docs">
               About this app
             </a>
           )}

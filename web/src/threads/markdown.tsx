@@ -8,6 +8,7 @@
 // backslash escapes, single newlines as line breaks.
 import { Fragment, type ReactNode } from 'react';
 import type { Source } from '../../../shared/types';
+import { safeUrl, urlHost } from '../../../shared/url';
 
 export type Inline =
   | { t: 'text'; v: string }
@@ -28,19 +29,9 @@ export type Block =
 
 const MAX_DEPTH = 4;
 
-/** Returns a safe absolute http(s) URL, or null. */
+/** A link target that may be opened (http, https or mailto; see shared/url.ts), or null. */
 export function safeHref(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const s = raw.trim();
-  if (!/^https?:\/\//i.test(s)) return null;
-  try {
-    const u = new URL(s);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    if (u.username || u.password) return null;
-    return u.href;
-  } catch {
-    return null;
-  }
+  return safeUrl(raw);
 }
 
 // ---------- block parsing ----------
@@ -340,11 +331,7 @@ function renderInline(nodes: Inline[], ctx: RenderCtx, keyPrefix: string): React
 }
 
 export function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
+  return urlHost(url);
 }
 
 export function renderAiMarkdown(text: string, sources: Source[], ink: InkMode): ReactNode[] {

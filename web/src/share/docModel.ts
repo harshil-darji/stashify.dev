@@ -5,6 +5,7 @@ import * as Y from 'yjs';
 import { LEAF_TEXT, TEXTBLOCK_TYPES, Y_BODY_FIELD, Y_TITLE_FIELD, BLOCK_ID_ATTR } from '../../../shared/doc';
 import { findQuote } from '../../../shared/anchor';
 import type { Thought } from '../../../shared/types';
+import { safeUrl } from '../../../shared/url';
 
 export interface DocMark { type: string; attrs?: Record<string, unknown> }
 export interface DocNode {
@@ -197,12 +198,7 @@ export function segmentInline(block: DocNode, anchors: Anchor[] = []): Segment[]
 
 /** Only http(s) and mailto links survive; anything else (javascript:, data:, …) is dropped. */
 export function safeHref(href: unknown): string | null {
-  if (typeof href !== 'string') return null;
-  const h = href.trim();
-  if (/^(https?:|mailto:)/i.test(h)) return h;
-  if (/^\/(?!\/)/.test(h)) return h; // same-origin path
-  if (/^#[\w-]*$/.test(h)) return h;
-  return null;
+  return safeUrl(href);
 }
 
 /** Images: our own asset URLs (optionally rewritten), data images, and https. */

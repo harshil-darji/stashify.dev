@@ -7,6 +7,7 @@ import { useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { NodeSelection, PluginKey } from '@tiptap/pm/state';
 import { INK_COLORS, type InkColor } from '../../../shared/types';
+import { normalizeUserUrl } from '../../../shared/url';
 import { askAboutSelection, visualizeSelection } from '../ai/actions';
 import { useStore } from '../lib/store';
 import { sessionStore } from '../state/session';
@@ -94,14 +95,9 @@ function setBlock(editor: Editor, kind: BlockKind): void {
   }
 }
 
-/** Accept http(s), mailto and site-relative links; add https:// to a bare domain. Null = refuse. */
+/** Accept http(s) and mailto links; add https:// to a bare domain (shared/url.ts). Null = refuse. */
 export function normalizeHref(raw: string): string | null {
-  const s = raw.trim();
-  if (!s) return null;
-  if (/^(https?:|mailto:)/i.test(s)) return s;
-  if (s.startsWith('/') || s.startsWith('#')) return s;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return null; // javascript:, data:, …
-  return `https://${s}`;
+  return normalizeUserUrl(raw);
 }
 
 /** Hide the toolbar until the selection changes. */
