@@ -7,6 +7,7 @@ import { devices, type Page } from '@playwright/test';
 import { test, expect, sel, editorReady, typeAtEnd } from '../fixtures/test';
 import { test as appTest, FAKE_APP_ID } from '../fixtures/fakeApp';
 import { freePort, startAppServer } from '../fixtures/server';
+import { cliToolsEnv } from '../fixtures/cliTools';
 import { answerNamePrompt, openThread, anchorFor, askChat, replyInThread, threadWith } from '../fixtures/ui';
 import { MOCK_FACTS } from '../../shared/ai';
 import { PAGES, ROUTES } from '../../shared/api';
@@ -249,16 +250,14 @@ test.describe('screenshots: sign-in and devices', () => {
   });
 });
 
-// Settings › Profile › AI engine, with a fake command-line tool standing in for Claude Code and
-// Codex (tests/fixtures/fake-ai-cli.mjs) and Grok CLI missing. Made-up owner and versions.
+// Settings › Profile › AI engine, with Plush's fake CLI standing in for Claude Code and Codex
+// (tests/harness/fake-cli.mjs) and every other tool missing. Made-up owner and versions.
 test.describe('screenshots: AI engine', () => {
   test('owner picks their own command-line tool', async ({ browser }) => {
-    const fake = join(process.cwd(), 'tests', 'fixtures', 'fake-ai-cli.mjs');
     const srv = await startAppServer({
-      CLAUDE_BIN: fake,
-      CODEX_BIN: fake,
-      GROK_BIN: join(process.cwd(), 'tests', 'fixtures', 'no-such-grok'),
-      FAKE_CLI_VERSION: '1.0.0',
+      ...cliToolsEnv(['claude', 'codex']),
+      FAKE_CLI_VERSION: '2.1.0',
+      FAKE_CLI_REPLY: 'OK',
     });
     const ctx = await browser.newContext({ baseURL: srv.baseURL, reducedMotion: 'reduce', colorScheme: 'light' });
     try {
@@ -267,14 +266,15 @@ test.describe('screenshots: AI engine', () => {
       await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
       await page.goto(PAGES.settings('profile'));
       await expect(page.getByTestId('ai-engine')).toBeVisible();
-      await page.getByTestId('ai-engine-model-claude_cli').fill('sonnet');
-      await page.getByTestId('ai-engine-test-claude_cli').click();
-      await expect(page.getByTestId('ai-engine-result-claude_cli')).toContainText('OK.');
-      await page.getByTestId('ai-engine-claude_cli').click();
-      await expect(page.getByTestId('ai-engine-claude_cli')).toBeChecked();
+      await page.getByTestId('ai-engine-model-cli:claude').fill('sonnet');
+      await page.getByTestId('ai-engine-test-cli:claude').click();
+      await expect(page.getByTestId('ai-engine-result-cli:claude')).toContainText('OK.');
+      await page.getByTestId('ai-engine-cli:claude').click();
+      await expect(page.getByTestId('ai-engine-cli:claude')).toBeChecked();
       // The test's timing varies run to run; show a steady figure in the picture.
-      await page.getByTestId('ai-engine-result-claude_cli').evaluate((el) => { el.textContent = 'OK. It answered “OK” in 2.4 s.'; });
-      await roomySettings(page, 1400);
+      await page.getByTestId('ai-engine-result-cli:claude').evaluate((el) => { el.textContent = 'OK. It answered “OK” in 2.4 s.'; });
+      await page.getByTestId('ai-engine-missing').locator('summary').click();
+      await roomySettings(page, 2000);
       await page.locator('[data-setting="aiEngine"]').scrollIntoViewIfNeeded();
       await shotOf(page, '[data-setting="aiEngine"]', 'settings-ai-engine');
     } finally {
