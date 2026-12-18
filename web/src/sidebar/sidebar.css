@@ -61,7 +61,7 @@ kbd, .lib-sb-kbd, .lib-qf-kbd, .lib-menu-hint {
 /* ---------- sidebar panel ---------- */
 .lib-sb {
   position: fixed; inset: 0 auto 0 0; z-index: 50;
-  width: 264px; max-width: 86vw;
+  width: var(--sidebar-w, 264px); max-width: 86vw;
   display: flex; flex-direction: column;
   background: var(--paper-raised);
   border-right: 1px solid var(--rule);

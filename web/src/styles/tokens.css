@@ -52,9 +52,9 @@
 
   /* layout */
   --column: 680px;
-  --margin-col: clamp(200px, calc((100vw - var(--column)) / 2 - 64px), 280px); /* width of one margin */
+  --margin-col: clamp(200px, calc((100vw - var(--column)) / 2 - 64px), calc(var(--card-w, 264px) + 16px)); /* width of one margin */
   --margin-gap: 40px;
-  --sidebar-w: 272px;
+  --sidebar-w: 264px;
   --chat-w: 400px;
   --topbar-h: 52px;
   --radius: 10px;
