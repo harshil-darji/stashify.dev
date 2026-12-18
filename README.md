@@ -330,6 +330,8 @@ npm run dev        # API (tsx watch, :8787) + Vite (:5173) with /api proxied
 npm run typecheck  # tsc --noEmit for the whole tree
 npm test           # vitest: server, shared and client unit tests
 npm run test:e2e   # Playwright (run `npx playwright install chromium` once)
+# Use a Chrome you already have, and skip failure videos if Playwright's ffmpeg isn't installed:
+# CHROME_PATH=/path/to/chrome PW_VIDEO=0 npm run test:e2e
 ```
 
 Unit tests run the real server in-process on a temp database with the mock AI (`tests/helpers/server.ts`: `startTestServer()`, `t.login(email)`), so every route, prompt and validation path is exercised without a network. Client tests opt into jsdom with `// @vitest-environment jsdom`. The Playwright suite builds the client, starts the production server with `AI_PROVIDER=mock` and a temp `DATA_DIR`, and drives real browsers.
