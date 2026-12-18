@@ -15,6 +15,15 @@ export type Role = 'owner' | 'member';
 export type SignupPolicy = 'open' | 'invite';
 export type SignInMethod = 'setup' | 'password' | 'magic' | 'google' | 'pairing' | 'dev' | 'invite';
 
+/**
+ * When to ask for sign-in (owner only, Settings > People & access; SIGN_IN_MODE wins).
+ *   always: everyone signs in.
+ *   home:   this computer and the home network are signed in as the owner automatically.
+ *   never:  anyone who can open the address is signed in as the owner.
+ */
+export type SignInMode = 'always' | 'home' | 'never';
+export const SIGN_IN_MODES: readonly SignInMode[] = ['always', 'home', 'never'];
+
 /** Extra sign-in facts on GET /api/auth/me as MeResponse.auth (providers stays unchanged). */
 export interface AuthState {
   /** No account exists yet: the sign-in page shows owner setup. */
@@ -29,12 +38,21 @@ export interface AuthState {
   /** Signed-in only, else null. */
   role: Role | null;
   hasPassword: boolean | null;
+  /** The sign-in mode in force. */
+  signInMode?: SignInMode;
+  /** This request was signed in automatically as the owner (no session cookie): no "Sign out". */
+  autoSignIn?: boolean;
+  /** Owner setup may skip the password (this request would be signed in automatically later). */
+  passwordOptional?: boolean;
 }
 
-export interface SetupRequest { email: string; password: string; displayName?: string | null; setupToken?: string }
+/** password may be left out (or empty) when AuthState.passwordOptional is true; the mode then starts as 'home'. */
+export interface SetupRequest { email: string; password?: string | null; displayName?: string | null; setupToken?: string }
 export interface PasswordSignInRequest { email: string; password: string }
 export interface PasswordSignUpRequest { email: string; password: string; displayName?: string | null; invite?: string }
 export interface SetPasswordRequest { currentPassword?: string; password: string; /** default true */ signOutOthers?: boolean }
+/** DELETE /api/account/password (owner only). */
+export interface RemovePasswordRequest { currentPassword: string }
 export interface AuthUserResponse { user: User }
 export interface PairingCodeResponse { code: string; expiresAt: Millis }
 export interface PairRedeemRequest { code: string }
@@ -75,6 +93,18 @@ export interface GoogleClientState {
   /** `${PUBLIC_URL}/api/auth/google/callback`, to paste into Google Cloud. */
   redirectUri: string;
 }
+export interface SignInModeState {
+  /** In force right now. */
+  mode: SignInMode;
+  /** What the owner chose (or the default). */
+  stored: SignInMode;
+  /** SIGN_IN_MODE is set on the server, so it can't be changed here. */
+  fromEnv: boolean;
+  /** The owner has a password. */
+  ownerHasPassword: boolean;
+  /** The owner can get in another way without a password (Google linked, or email links on). */
+  ownerOtherWayIn: boolean;
+}
 export interface AccessSettings {
   signups: SignupPolicy;
   storedSignups: SignupPolicy;
@@ -84,13 +114,15 @@ export interface AccessSettings {
   invites: InviteSummary[];
   members: MemberSummary[];
 }
-export interface AccessPatch { signups: SignupPolicy }
+/** Send either or both. confirmNever must be true to switch to 'never'. */
+export interface AccessPatch { signups?: SignupPolicy; signInMode?: SignInMode; confirmNever?: boolean }
 export interface GoogleClientPut { clientId: string; clientSecret: string }
 
 export type AuthErrorCode =
   | 'bad_credentials' | 'locked' | 'already_set_up' | 'setup_token' | 'signups_closed'
   | 'invite_invalid' | 'account_exists' | 'weak_password' | 'bad_code' | 'wrong_password'
-  | 'reauth_required' | 'owner_only' | 'bad_origin' | 'owner_has_members';
+  | 'reauth_required' | 'owner_only' | 'bad_origin' | 'owner_has_members'
+  | 'would_lock_out' | 'sign_in_mode_env' | 'confirm_required' | 'no_password';
 
 export const AUTH_ROUTES = {
   setup: '/api/auth/setup',
