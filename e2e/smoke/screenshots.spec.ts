@@ -103,6 +103,35 @@ test.describe('screenshots', () => {
     await shot(page, 'side-chat');
   });
 
+  test('hero: a note with one margin question', async ({ browser, baseURL }) => {
+    // Sharp at 2x for the README hero (docs/brand/hero.png is composed from this).
+    const ctx = await browser.newContext({ baseURL, viewport: { width: 1180, height: 700 }, deviceScaleFactor: 2, reducedMotion: 'reduce', colorScheme: 'light' });
+    try {
+      const page = await ctx.newPage();
+      const login = await page.request.post(ROUTES.auth.devLogin, { data: { email: 'sam.rivera@example.com', name: 'Sam Rivera' } });
+      expect(login.ok()).toBeTruthy();
+      await page.request.patch(ROUTES.settings, { data: { onboarded: true } });
+      const markdown = [
+        'From the space station, about 400 km up, cities glow at night and rivers catch the sun. Roads and airports show up in good light.',
+        '',
+        '- Night side: city lights, fishing fleets, lightning',
+        '- Day side: rivers, deserts, big reservoirs',
+      ].join('\n');
+      const created = await page.request.post(ROUTES.notes, { data: { title: 'What astronauts actually see', markdown } });
+      const id = ((await created.json()) as { note: { id: string } }).note.id;
+      await page.goto(PAGES.note(id));
+      await editorReady(page);
+      await typeAtEnd(page, '');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type(`Everyone repeats one claim. ${WALL.example}`, { delay: 2 });
+      await expect(threadWith(page, WALL.question.slice(0, 30))).toBeVisible({ timeout: 10_000 });
+      await page.locator(sel.title).click();
+      await shot(page, 'hero-app', { fullPage: false });
+    } finally {
+      await ctx.close();
+    }
+  });
+
   test('co-writer mode drafts on request', async ({ page, signIn, createNote, openNote }) => {
     await signIn({ email: 'sam.rivera@example.com', name: 'Sam Rivera' });
     const id = await createNote({
