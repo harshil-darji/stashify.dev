@@ -8,6 +8,7 @@ The AI helps you think. It never writes your piece for you: asked to, it offers 
 
 - [Features](#features)
 - [Quick start](#quick-start)
+- [Signing in](#signing-in)
 - [Configuration](#configuration)
 - [AI providers](#ai-providers)
 - [Self-hosting](#self-hosting)
@@ -76,6 +77,13 @@ Signing in and connecting apps:
 - **Export** to Markdown, HTML or PDF (print), with an option for just your words.
 - **Voice.** Hold `Alt` to dictate (double-tap for hands-free), and have notes read aloud by the browser or a server voice.
 
+### Accounts
+
+- **The first visitor sets up the owner** with an email and a password. The owner decides who else gets an account: invite links (the default) or open sign-ups.
+- **Sign in with a password**, an email link or Google, or with a **pairing code**: a short code from a device where you're already signed in, no password needed.
+- **Sign-in & devices** lists every signed-in browser and signs any of them out at once.
+- Every account's notes are private to it.
+
 ### Never lose a word
 
 - Notes are stored locally first (IndexedDB) and synced to the server as CRDT updates (Yjs). Two tabs, offline edits, a server restart or a crash mid-save merge cleanly instead of overwriting each other.
@@ -118,6 +126,36 @@ The mock questions a few planted mistakes, for example "The Great Wall of China 
 
 ---
 
+## Signing in
+
+**Owner setup.** On a fresh install nobody has an account yet, and the sign-in page asks the first visitor to set up the notebook with a name, an email and a password. That account is the **owner**. Open the site right after deploying it, or set `OWNER_SETUP_TOKEN`: the setup form then also asks for that code, so a stranger who finds the site first can't claim it.
+
+**Passwords** are at least 12 characters (a short sentence works well) and are stored as scrypt hashes. Five wrong tries for one email from one address lock that pair for five minutes; twenty from anywhere lock the email for fifteen. Anyone who signed in another way can add a password in **Settings › Sign-in & devices**; changing it signs out your other devices unless you untick that.
+
+**Pairing codes.** In **Settings › Sign-in & devices**, "Sign in another device" shows an 8-digit code that works once, for 10 minutes. On the other device choose "Use a code from another device" and type it. The same page lists every signed-in device (renamable) and signs any of them out, or all but this one.
+
+**Who can create an account** is the owner's choice in **Settings › People & access**:
+
+- **Invite only** (the default in production). The owner creates invite links there, optionally tied to one email address. A link creates one account and works for 7 days. An invite carries through every sign-in method: password, email link or Google.
+- **Anyone with the link can sign up.**
+
+Existing accounts can always sign in. While `ENABLE_DEV_LOGIN` is on, sign-ups are always open.
+
+**Email links** (`MAGIC_LINK_ENABLED=1`) are sent through your SMTP server when `SMTP_HOST` is set, and otherwise written to the server log. A link works once, for 15 minutes.
+
+**Google sign-in** can be set up two ways:
+
+- In **Settings › People & access**, the owner pastes a client ID and secret. The secret is stored sealed (see [Data and backups](#data-and-backups)) and never shown again.
+- With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. If both are set, the environment wins and Settings only shows it.
+
+Either way, create an OAuth client of type *Web application* in the Google Cloud console and add the redirect URI `$PUBLIC_URL/api/auth/google/callback` (Settings shows it with a Copy button), for example `https://notes.example.com/api/auth/google/callback`. The flow uses the authorization code grant with `state` and PKCE (S256), asks only for `openid email profile`, and links accounts by Google's subject id or verified email.
+
+**Dev login** (`ENABLE_DEV_LOGIN=1`, always on in development) signs in as any email with no check. It is for local development and tests only.
+
+The owner can't delete their own account while other people still have accounts. A sole owner may, and the next visitor then sets the site up again.
+
+---
+
 ## Configuration
 
 All configuration is environment variables. The server reads a `.env` file from the working directory at start (set `ENV_FILE` to use another path); variables already set in the environment win. Empty values mean "use the default". Invalid values stop the server with a one-line explanation, and risky combinations print a warning at start.
@@ -142,20 +180,22 @@ All configuration is environment variables. The server reads a `.env` file from 
 
 ### Sign-in
 
+Passwords and pairing codes always work; these add to them. See [Signing in](#signing-in).
+
 | Variable | Default | Meaning |
 |---|---|---|
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | – | Both set → "Continue with Google" appears. |
-| `MAGIC_LINK_ENABLED` | on in dev | `1` enables email links in production. Links are written to the server log (`[magic-link] <email> <url>`); a mailer is a planned extension point. |
+| `OWNER_SETUP_TOKEN` | – | When set, owner setup on a fresh install asks for this code. |
+| `ALLOWED_ORIGINS` | – | Comma list of extra origins (`https://notes.example.org`) allowed to make changes. Requests whose `Origin` is neither `PUBLIC_URL`'s nor listed here get `403`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | – | Both set → "Continue with Google" appears, and the client can't be changed in Settings. Without them the owner can set one up in Settings. |
+| `MAGIC_LINK_ENABLED` | on in dev | `1` enables email links in production. |
+| `SMTP_HOST` | – | Sends email links through this SMTP server. Unset: links are written to the server log (`[magic-link] <email> <url>`). |
+| `SMTP_PORT` | `587` (`465` with `SMTP_SECURE=1`) | SMTP port. |
+| `SMTP_SECURE` | – | `1` for TLS from the first byte (SMTPS). Otherwise STARTTLS is required except on loopback. |
+| `SMTP_USER`, `SMTP_PASS` | – | Optional AUTH PLAIN credentials. |
+| `SMTP_FROM` | – | Sender, for example `Notebook <no-reply@example.com>`. Required with `SMTP_HOST`. |
+| `SMTP_ALLOW_INSECURE` | – | `1` permits a cleartext connection to a non-loopback SMTP host. Not recommended: the email carries a sign-in link. |
 | `ENABLE_DEV_LOGIN` | on in dev | `1` allows signing in as any email with no check. **Never on a public server.** |
 | `GOOGLE_AUTH_URL`, `GOOGLE_TOKEN_URL` | Google's | Overrides, used by tests. |
-
-**Setting up Google sign-in:**
-
-1. In the Google Cloud console, create an OAuth client of type *Web application*.
-2. Add the authorized redirect URI `$PUBLIC_URL/api/auth/google/callback` (for example `https://notes.example.com/api/auth/google/callback`; for local development `http://localhost:5173/api/auth/google/callback`).
-3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and restart.
-
-The flow uses the authorization code grant with `state` and PKCE (S256), asks only for `openid email profile`, and links accounts by Google's subject id or verified email.
 
 ### AI
 
@@ -245,15 +285,16 @@ A minimal production `.env`:
 ```sh
 PUBLIC_URL=https://notes.example.com
 DATA_DIR=/var/lib/notebook
-GOOGLE_CLIENT_ID=...
-GOOGLE_CLIENT_SECRET=...
-# or: MAGIC_LINK_ENABLED=1   (links appear in the server log)
+OWNER_SETUP_TOKEN=pick-a-long-random-code
+# Optional extra ways in (passwords and pairing codes always work):
+# GOOGLE_CLIENT_ID=...  GOOGLE_CLIENT_SECRET=...   (or set Google up in Settings)
+# MAGIC_LINK_ENABLED=1  SMTP_HOST=smtp.example.com  SMTP_FROM="Notebook <no-reply@example.com>"
 OPENAI_API_KEY=sk-...
 AI_MONTHLY_LIMIT=500
 TRUST_PROXY=1
 ```
 
-At least one sign-in method must be enabled in production (Google, or `MAGIC_LINK_ENABLED=1`); the server warns at start if none is.
+After the first start, open the site and set up the owner account (with the `OWNER_SETUP_TOKEN` code if you set one). With only passwords enabled the server reminds you of this at start.
 
 ### Behind a reverse proxy
 
@@ -343,7 +384,7 @@ npm run test:e2e   # Playwright (run `npx playwright install chromium` once)
 # CHROME_PATH=/path/to/chrome PW_VIDEO=0 npm run test:e2e
 ```
 
-Unit tests run the real server in-process on a temp database with the mock AI (`tests/helpers/server.ts`: `startTestServer()`, `t.login(email)`), so every route, prompt and validation path is exercised without a network. Client tests opt into jsdom with `// @vitest-environment jsdom`. The Playwright suite builds the client, starts the production server with `AI_PROVIDER=mock` and a temp `DATA_DIR`, and drives real browsers.
+Unit tests run the real server in-process on a temp database with the mock AI (`tests/helpers/server.ts`: `startTestServer()`, `t.login(email)`), so every route, prompt and validation path is exercised without a network. Client tests opt into jsdom with `// @vitest-environment jsdom`. The Playwright suite builds the client, starts the production server with `AI_PROVIDER=mock` and a temp `DATA_DIR`, and drives real browsers. Specs that need other settings start their own server (`e2e/fixtures/server.ts`): `e2e/accounts.spec.ts` runs a fresh instance with dev login and email links off (owner setup, passwords, pairing, invites).
 
 ### Layout
 
@@ -383,12 +424,13 @@ Create a router factory `xRouter(ctx: Ctx): Router` in `server/routes/`, registe
 
 ## Security
 
-- **Sessions** are random 32-byte tokens in an `httpOnly`, `SameSite=Lax` cookie (`Secure` on https). Only their SHA-256 is stored.
-- **CSRF.** Besides `SameSite`, every state-changing `/api` request must be `application/json` (cross-site pages can't send that without a CORS preflight, which the server never grants); image uploads must be `image/*`. Anything else gets `415`.
+- **Sessions** are random 32-byte tokens in an `httpOnly`, `SameSite=Lax` cookie (`Secure` on https). Only their SHA-256 is stored, one per device, and each can be signed out from Settings.
+- **Passwords** are scrypt hashes, compared in constant time, with per-email lockouts. Pairing codes and invites are single-use and stored only as hashes.
+- **CSRF.** Besides `SameSite`, every state-changing `/api` request must be `application/json` (cross-site pages can't send that without a CORS preflight, which the server never grants); image uploads must be `image/*`. Anything else gets `415`. Requests from another site (`Sec-Fetch-Site: cross-site`, or an `Origin` other than `PUBLIC_URL` and `ALLOWED_ORIGINS`) get `403`.
 - **Isolation.** Every query is scoped to the signed-in user; another user's ids answer `404`, never `403`.
 - **Headers.** A strict CSP on pages (`script-src 'self'`, no framing, no plugins) and `default-src 'none'; sandbox` on API responses, plus `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, COOP/CORP, a Permissions-Policy that allows only the microphone (dictation), and HSTS on https.
 - **AI output** is rendered as text, never raw HTML. Diagrams are SVG sanitised in the browser with an allow-list.
-- **Rate limits** on sign-in requests and other abusable endpoints. Keys, tokens and links are never logged (except the magic-link line, which is how links are delivered without a mailer).
+- **Rate limits** on sign-in requests and other abusable endpoints. Keys, tokens and links are never logged (except the magic-link line, which is how links are delivered when no SMTP server is set).
 
 ---
 
