@@ -109,6 +109,7 @@ describe('owner setup on a fresh production install', () => {
     expect(m.providers).toEqual({ google: false, magicLink: false, dev: false });
     expect(m.auth).toEqual({
       needsSetup: true, setupNeedsToken: false, signups: 'invite', password: true, pairing: true, role: null, hasPassword: null,
+      signInMode: 'always', autoSignIn: false, passwordOptional: true,
     });
   });
 

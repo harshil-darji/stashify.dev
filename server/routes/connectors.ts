@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { currentUser, h, HttpError, notFound, parseWith, type Ctx } from '../lib/http';
 import { tx } from '../db/index';
 import { isOwner, requireOwner } from '../auth/roles';
-import { userFromRequest } from '../auth/session';
+import { requestUser } from '../auth/autoSignIn';
 import {
   CONNECTOR_ROUTES,
   type ConnectionResponse, type ConnectorsResponse, type ConnectStartResponse, type CustomServerResponse,
@@ -194,7 +194,7 @@ export function connectorsRouter(ctx: Ctx): Router {
 export function connectorsPublicRouter(ctx: Ctx): Router {
   const r = Router();
   r.get(CONNECTOR_ROUTES.oauthCallback, h(async (req, res) => {
-    const user = userFromRequest(ctx, req);
+    const user = requestUser(ctx, req)?.row;
     if (!user) { res.redirect(302, '/signin'); return; }
     const q = req.query as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);

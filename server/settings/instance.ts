@@ -1,5 +1,6 @@
 // OWNER: Slice A (auth server). Instance-wide settings (no per-user data), one row per key.
-// Keys in use: signups ('open' | 'invite'), google_client_id, google_client_secret (sealed).
+// Keys in use: signups ('open' | 'invite'), sign_in_mode ('always' | 'home' | 'never'),
+// google_client_id, google_client_secret (sealed).
 import type { DB } from '../db/index';
 
 export function getInstanceSetting(db: DB, key: string): string | null {
