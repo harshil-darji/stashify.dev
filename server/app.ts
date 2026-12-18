@@ -1,7 +1,7 @@
 // OWNER: S01 server-core. createApp is the frozen entry used by server/index.ts and tests.
 //
 // Request pipeline:
-//   security headers → /api: CSRF guard (JSON only) → JSON body parser → no-store
+//   security headers → /api: CSRF guard (JSON only) → Origin guard → JSON body parser → no-store
 //   → slice routers (server/routes/index.ts) → JSON 404 for unknown /api routes
 //   → production: static web/dist + SPA fallback → error middleware
 import express from 'express';
@@ -11,6 +11,7 @@ import { openDb, type DB } from './db/index';
 import type { Config } from './config';
 import { csrfGuard, errorMiddleware, securityHeaders, type Ctx } from './lib/http';
 import { mountRoutes } from './routes/index';
+import { originGuard } from './lib/origin';
 
 export interface AppHandle {
   app: express.Express;
@@ -30,6 +31,7 @@ export function createApp(config: Config, opts: { db?: DB; now?: () => number; w
 
   app.use(securityHeaders(config));
   app.use('/api', csrfGuard());
+  app.use('/api', originGuard(config));
   app.use('/api', express.json({ limit: JSON_LIMIT }));
   app.use('/api', (_req, res, next) => {
     // Private data: never cached unless a route says otherwise (assets set their own policy).
