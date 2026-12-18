@@ -7,7 +7,13 @@ import { EMAIL_RE, finishSignIn, passwordProblem, signInError } from './common';
 
 type Field = 'name' | 'email' | 'password' | 'token';
 
-export function OwnerSetup(props: { needsToken: boolean; target?: string; onTaken: () => void }) {
+export function OwnerSetup(props: {
+  needsToken: boolean;
+  /** The server lets this computer skip the password (it would sign in automatically). */
+  passwordOptional?: boolean;
+  target?: string;
+  onTaken: () => void;
+}) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,7 +27,8 @@ export function OwnerSetup(props: { needsToken: boolean; target?: string; onTake
     e.preventDefault();
     const em = email.trim();
     if (!EMAIL_RE.test(em)) { setErr({ field: 'email', text: 'Enter the email address you’ll sign in with.' }); return; }
-    const pwProblem = passwordProblem(password);
+    const skipPassword = !!props.passwordOptional && password === '';
+    const pwProblem = skipPassword ? null : passwordProblem(password);
     if (pwProblem) { setErr({ field: 'password', text: pwProblem }); return; }
     if (props.needsToken && !token.trim()) { setErr({ field: 'token', text: 'Enter the setup code from the server’s settings.' }); return; }
     setBusy(true);
@@ -29,7 +36,7 @@ export function OwnerSetup(props: { needsToken: boolean; target?: string; onTake
     try {
       const { user } = await authApi.setup({
         email: em,
-        password,
+        ...(skipPassword ? {} : { password }),
         displayName: name.trim() || null,
         ...(props.needsToken ? { setupToken: token.trim() } : {}),
       });
@@ -75,7 +82,9 @@ export function OwnerSetup(props: { needsToken: boolean; target?: string; onTake
           required
           {...invalid('email')}
         />
-        <label className="signin-label" htmlFor={`${id}-pw`}>Choose a password</label>
+        <label className="signin-label" htmlFor={`${id}-pw`}>
+          Choose a password{props.passwordOptional && <span className="signin-optional"> (optional)</span>}
+        </label>
         <input
           id={`${id}-pw`}
           className="signin-input"
@@ -86,10 +95,15 @@ export function OwnerSetup(props: { needsToken: boolean; target?: string; onTake
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           data-testid="setup-password"
-          required
+          required={!props.passwordOptional}
+          aria-describedby={err?.field === 'password' ? errId : `${id}-pw-hint`}
           {...invalid('password')}
         />
-        <span className="signin-hint">At least {PASSWORD_MIN_LENGTH} characters. A short sentence works well.</span>
+        <span className="signin-hint" id={`${id}-pw-hint`} data-testid="setup-password-hint">
+          {props.passwordOptional
+            ? <>Optional. Without one, this computer and your home network sign you in automatically.</>
+            : <>At least {PASSWORD_MIN_LENGTH} characters. A short sentence works well.</>}
+        </span>
         {props.needsToken && (
           <>
             <label className="signin-label" htmlFor={`${id}-token`}>Setup code</label>

@@ -88,6 +88,36 @@ describe('owner setup', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('lets the owner skip the password when the server allows it', async () => {
+    setup({}, { needsSetup: true, passwordOptional: true });
+    respond = (c) => (c.url === '/api/auth/setup' ? { status: 201, body: { user } } : { status: 200, body: { user, providers: { google: false, magicLink: false, dev: false }, auth: authState({ role: 'owner', hasPassword: false, autoSignIn: false, signInMode: 'home' }) } });
+    render(<SignIn />);
+    expect(screen.getByLabelText('Choose a password (optional)')).toBeTruthy();
+    expect(screen.getByTestId('setup-password-hint').textContent).toBe('Optional. Without one, this computer and your home network sign you in automatically.');
+    expect(screen.getByTestId('setup-password').hasAttribute('required')).toBe(false);
+    await userEvent.type(screen.getByTestId('setup-email'), 'ada@example.com');
+    await userEvent.click(screen.getByTestId('setup-submit'));
+    await waitFor(() => expect(sessionStore.get().status).toBe('signedIn'));
+    expect(posts()[0]).toEqual({ url: '/api/auth/setup', method: 'POST', body: { email: 'ada@example.com', displayName: null } });
+  });
+
+  it('still checks a password that is typed when it is optional', async () => {
+    setup({}, { needsSetup: true, passwordOptional: true });
+    render(<SignIn />);
+    await userEvent.type(screen.getByTestId('setup-email'), 'ada@example.com');
+    await userEvent.type(screen.getByTestId('setup-password'), 'short');
+    await userEvent.click(screen.getByTestId('setup-submit'));
+    expect(screen.getByRole('alert').textContent).toMatch(/at least 12 characters/i);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('asks for a password when it is not optional', () => {
+    setup({}, { needsSetup: true, passwordOptional: false });
+    render(<SignIn />);
+    expect(screen.getByTestId('setup-password').hasAttribute('required')).toBe(true);
+    expect(screen.getByTestId('setup-password-hint').textContent).toMatch(/At least 12 characters/);
+  });
+
   it('keeps the email-link form below it, with a single "Email" field', () => {
     setup({ magicLink: true, dev: true }, { needsSetup: true });
     render(<SignIn />);
