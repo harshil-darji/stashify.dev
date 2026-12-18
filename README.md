@@ -1,8 +1,8 @@
-# Gloss
+# Stashify
 
 An open-source writing notebook where an AI reads along as you write and leaves short notes in the margin, usually a question, tied to the exact sentence it is about. When it has nothing useful to say, it says nothing.
 
-> "Gloss" is a working name. It lives in one place, `shared/brand.ts` (`APP_NAME`, `AI_CALL_NAME`); change it there and the whole app follows. The rest of this README just says "the app" and "the AI".
+> The name lives in one place, `shared/brand.ts` (`APP_NAME`, `AI_CALL_NAME`); change it there and the whole app follows. The rest of this README just says "the app" and "the AI".
 
 The AI helps you think. It never writes your piece for you: asked to, it offers questions, an outline of your own points, or feedback on a paragraph you wrote. Your writing is never blocked by the AI being slow, down, switched off or over its limit, or by the server being unreachable.
 
@@ -31,7 +31,7 @@ The AI helps you think. It never writes your piece for you: asked to, it offers 
 
 - **Reads along.** After you pause, the AI reads the paragraphs you changed and may leave a note on one sentence: a factual slip, a gap in reasoning, an unclear claim, a missed chance tied to your goal. Most reads end in silence, and silent reads don't count toward any limit.
 - **Anchored to sentences, not positions.** Each note sticks to the sentence it quotes, through edits, undo and other tabs. If you rewrite the sentence, the note steps aside; undo brings it back.
-- **Only when asked.** Switch a note to "Only when asked" and the AI stays quiet until you call it by name at the start of a sentence (for example `Gloss, what am I missing here?`) or use an action.
+- **Only when asked.** Switch a note to "Only when asked" and the AI stays quiet until you call it by name at the start of a sentence (for example `Stashify, what am I missing here?`) or use an action.
 - **Look at this** (`Mod-Enter` on a selection), **Ask…** (a question about the selection), and **Sketch it** (a small explanatory diagram you can step through).
 - **Threads.** Reply to any note. Resolve, dismiss (with undo), or pin it. Replies stream in. A thread resolves itself when you say you've got it. Copy, read aloud, open full screen, or turn a thread into a new note.
 - **Steer this note.** Give a note a goal ("quiz me, don't give me answers", "I'm venting, no advice") and the AI follows it.

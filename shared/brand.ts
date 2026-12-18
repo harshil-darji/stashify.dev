@@ -3,19 +3,19 @@
 // needs the name imports it from here. Renaming the app = editing this file.
 
 /** Product name shown in the UI. */
-export const APP_NAME = 'Gloss';
+export const APP_NAME = 'Stashify';
 
-/** Name the AI answers to inside a note: "Gloss, what am I missing here?" */
+/** Name the AI answers to inside a note: "Stashify, what am I missing here?" */
 export const AI_CALL_NAME = APP_NAME;
 
 /** One-line description used on the sign-in page and share pages. */
 export const APP_TAGLINE = 'A quiet notebook that reads along and asks good questions.';
 
 /** localStorage / IndexedDB / BroadcastChannel prefix. */
-export const STORAGE_PREFIX = 'gloss';
+export const STORAGE_PREFIX = 'stashify';
 
 /** Cookie name for the session. */
-export const SESSION_COOKIE = 'gloss_sid';
+export const SESSION_COOKIE = 'stashify_sid';
 
 import { splitSentences } from './anchor';
 
@@ -23,7 +23,7 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** True if a sentence addresses the AI by name: "Gloss, ..." or "gloss: ...". */
+/** True if a sentence addresses the AI by name: "Stashify, ..." or "stashify: ...". */
 export function invocationRegex(): RegExp {
   return new RegExp(`^\\s*${escapeRe(AI_CALL_NAME)}\\s*[,:]\\s+(\\S.*)$`, 'is');
 }
