@@ -18,6 +18,7 @@ import {
 import { ApprovalCard } from './ApprovalCard';
 import type { ToolApproval } from '../../../shared/connectors';
 import { pickStarters } from './starters';
+import { ResizeHandle } from '../panes/ResizeHandle';
 import './chat.css';
 
 const EXCERPT_SEP = '\n\n[…]\n\n';
@@ -359,6 +360,7 @@ export function ChatPanel({ noteId, onClose }: { noteId: string; onClose(): void
           )}
         </div>
       </form>
+      <ResizeHandle pane="chat" grows="left" />
     </aside>
   );
 }
