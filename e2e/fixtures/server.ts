@@ -66,7 +66,8 @@ export function e2eServerEnv(port: number, dataDir: string, baseURL: string): Re
  */
 export async function startAppServer(env: Record<string, string> = {}): Promise<AppServer> {
   const root = process.cwd();
-  const port = await freePort();
+  // A caller that needs the port up front (e.g. for ALLOWED_ORIGINS) passes PORT from freePort().
+  const port = env.PORT ? Number(env.PORT) : await freePort();
   const dataDir = mkdtempSync(join(tmpdir(), 'nb-e2e-'));
   const baseURL = `http://127.0.0.1:${port}`;
   // Run node with the tsx loader directly (not through npx) so SIGTERM reaches the server itself.
