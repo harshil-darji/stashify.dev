@@ -54,7 +54,7 @@ export interface CompletionResult {
 export type StreamChunk = { type: 'delta'; text: string } | { type: 'done'; result: CompletionResult };
 
 export interface AiProvider {
-  /** 'claude_cli' | 'codex_cli' | 'grok_cli': the owner's own command-line tool (cli/). */
+  /** 'cli:<tool>' (e.g. 'cli:claude'): the owner's own command-line tool (cli/). */
   readonly name: 'openai' | 'mock' | CliEngine;
   readonly model: string;
   readonly vision: boolean;
