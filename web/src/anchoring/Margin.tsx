@@ -28,6 +28,8 @@ import { setThoughtStatus } from '../threads/actions';
 import type { Thought } from '../../../shared/types';
 import { anchorStore, requestMeasure } from './anchorStore';
 import { isVisibleThought } from './compute';
+import { paneStore } from '../panes/paneWidths';
+import { ResizeHandle } from '../panes/ResizeHandle';
 import {
   MARGIN_GUTTER,
   assignSides,
@@ -137,6 +139,8 @@ function useMarginSpace(column: HTMLElement | null): MarginSpace {
   const [space, setSpace] = useState<MarginSpace>({ viewport: 1280, left: 300, right: 300 });
   const sidebarOpen = useStore(sessionStore, (s) => s.sidebarOpen);
   const chatOpen = useStore(noteSession, (s) => s.chatOpen);
+  // A dragged pane moves the column or the chat's edge without resizing the window.
+  const panes = useStore(paneStore, (s) => `${s.sidebar}:${s.chat}:${s.margin}`);
   useLayoutEffect(() => {
     if (!column) return;
     const read = () => {
@@ -164,7 +168,7 @@ function useMarginSpace(column: HTMLElement | null): MarginSpace {
       window.removeEventListener('resize', onResize);
       ro?.disconnect();
     };
-  }, [column, sidebarOpen, chatOpen]);
+  }, [column, sidebarOpen, chatOpen, panes]);
   return space;
 }
 
@@ -605,6 +609,7 @@ export function MarginFooter() {
 function useBarPlace(column: HTMLElement, resolved: ResolvedMode): CSSProperties {
   const [left, setLeft] = useState<number | null>(null);
   const inMargin = resolved.mode === 'margin';
+  const panes = useStore(paneStore, (s) => `${s.sidebar}:${s.chat}:${s.margin}`);
   useLayoutEffect(() => {
     if (!inMargin) return;
     const read = () => setLeft(Math.round(column.getBoundingClientRect().right + MARGIN_GUTTER));
@@ -619,7 +624,7 @@ function useBarPlace(column: HTMLElement, resolved: ResolvedMode): CSSProperties
       window.removeEventListener('resize', read);
       document.removeEventListener('transitionend', read);
     };
-  }, [column, inMargin]);
+  }, [column, inMargin, panes]);
   if (!inMargin) return {};
   return { left: left ?? undefined, width: resolved.rightWidth };
 }
@@ -645,6 +650,19 @@ export function MarginBar(props: { column: HTMLElement; resolved: ResolvedMode }
   );
 }
 
+/** A grip down the outer edge of the right margin: drag it to make the cards wider or narrower. */
+export function MarginResize(props: { column: HTMLElement; resolved: ResolvedMode }) {
+  const place = useBarPlace(props.column, props.resolved);
+  if (typeof document === 'undefined' || props.resolved.mode !== 'margin' || place.left === undefined) return null;
+  const edge = Number(place.left) + props.resolved.rightWidth;
+  return createPortal(
+    <div className="margin-resize" style={{ left: edge }}>
+      <ResizeHandle pane="margin" grows="right" />
+    </div>,
+    document.body,
+  );
+}
+
 // ---------- the margin ----------
 
 export function Margin(props: { columnRef: RefObject<HTMLElement | null> }) {
@@ -653,7 +671,8 @@ export function Margin(props: { columnRef: RefObject<HTMLElement | null> }) {
   const editor = useStore(noteSession, (s) => s.editor);
   const activeId = useStore(noteSession, (s) => s.activeThoughtId);
   const space = useMarginSpace(column);
-  const resolved = resolveMode(placement, space);
+  const cardMax = useStore(paneStore, (s) => s.margin);
+  const resolved = resolveMode(placement, space, cardMax);
   const layerRef = useRef<HTMLElement | null>(null);
 
   // Tell the anchors extension where the column is and how threads are shown.
@@ -720,6 +739,7 @@ export function Margin(props: { columnRef: RefObject<HTMLElement | null> }) {
         column,
       )}
       <MarginBar column={column} resolved={resolved} />
+      <MarginResize column={column} resolved={resolved} />
       {mode === 'inline' && <InlineCards editor={editor} />}
       {mode === 'marks' && <MarkPopover editor={editor} />}
     </>

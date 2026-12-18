@@ -337,3 +337,13 @@
     opacity: 0.45;
   }
 }
+
+/* The grip on the right margin's outer edge (a fixed strip from below the top bar down). */
+.margin-resize {
+  position: fixed;
+  top: var(--topbar-h);
+  bottom: 0;
+  width: 0;
+  z-index: 17;
+}
+.margin-resize .pane-handle { left: -6px; right: auto; }
