@@ -117,7 +117,7 @@ export function watchSignIn(): () => void {
       accountFor = 'pending';
       api.me().then(
         (me) => {
-          if (me.user) sessionStore.patch({ user: me.user, providers: me.providers, displayName: me.user.displayName });
+          if (me.user) sessionStore.patch({ user: me.user, providers: me.providers, auth: me.auth ?? null, displayName: me.user.displayName });
           else markSignedOut();
         },
         () => {
@@ -134,6 +134,19 @@ export function watchSignIn(): () => void {
   });
 }
 
+/**
+ * Re-read the sign-in facts (role, password, setup) without touching who is signed in.
+ * Used after an in-page sign-in, a password change or a refused setup. Never throws.
+ */
+export async function refreshAuth(): Promise<void> {
+  try {
+    const me = await api.me();
+    sessionStore.patch({ providers: me.providers, auth: me.auth ?? null });
+  } catch {
+    /* keep what we had */
+  }
+}
+
 /** Boot: who is signed in. Resolves once sessionStore.status is no longer 'loading'. */
 export async function bootSession(): Promise<void> {
   setUnauthorizedHandler(() => {
@@ -143,13 +156,13 @@ export async function bootSession(): Promise<void> {
     const me = await api.me();
     if (me.user) {
       writeJson(USER_KEY, me.user);
-      sessionStore.patch({ user: me.user, providers: me.providers, displayName: me.user.displayName });
+      sessionStore.patch({ user: me.user, providers: me.providers, auth: me.auth ?? null, displayName: me.user.displayName });
       accountFor = me.user.id;
       await loadAccount();
       sessionStore.patch({ status: 'signedIn' });
     } else {
       writeJson(USER_KEY, null);
-      sessionStore.patch({ status: 'signedOut', user: null, providers: me.providers });
+      sessionStore.patch({ status: 'signedOut', user: null, providers: me.providers, auth: me.auth ?? null });
     }
   } catch (e) {
     // A network failure (or a server restart) is not a sign-out: keep writing on this device.
