@@ -9,6 +9,7 @@ import { ProviderError } from '../../server/ai/provider/types';
 import { MOCK_FACTS, readSection, type AiStreamEvent, type ChatRequest } from '../../shared/ai';
 import type { ChatMessage, Memory, Thought } from '../../shared/types';
 import { listMemories } from '../../server/memory/repo';
+import { isOwner } from '../../server/auth/roles';
 import { COWRITER_MARKER } from '../../server/ai/prompts/system';
 import { MOCK_DRAFT_LEAD } from '../../server/ai/provider/mock';
 import { noteContext, pickExcerpts } from '../../server/ai/chat/retrieval';
@@ -152,6 +153,50 @@ describe('streaming and history', () => {
     expect(r.events.map((e) => e.type)).toEqual(['start', 'delta', 'error']);
     const hist = (await alice.get<{ messages: ChatMessage[] }>(`/api/notes/${id}/chat`)).body.messages;
     expect(hist.map((m) => m.author)).toEqual(['user']);
+  });
+
+  it('the error event keeps the friendly line and carries what went wrong (errorDetail)', async () => {
+    expect(isOwner(t.ctx.db, alice.userId)).toBe(true);
+    expect(isOwner(t.ctx.db, bob.userId)).toBe(false);
+    const failing = (): AiProvider => ({
+      ...real, name: 'openai', model: 'gpt-x', vision: false, complete: real.complete.bind(real),
+      // eslint-disable-next-line require-yield
+      async *stream(): AsyncIterable<StreamChunk> {
+        throw new ProviderError('The AI service rejected the API key: key sk-live-abcdef123456 refused for https://u:p@ai.example.com/v1?k=1, see /srv/app/keys.json', 401, {
+          raw: 'at fetch (/srv/app/node_modules/undici/index.js:1:1)',
+        });
+      },
+    });
+    const errorOf = (r: Awaited<ReturnType<typeof chat>>) => (r.events.find((e) => e.type === 'error') as Extract<AiStreamEvent, { type: 'error' }>).error;
+
+    setProviderOverride(failing());
+    const mine = insertNoteRow(t.ctx, alice.userId);
+    const a = errorOf(await chat(alice, mine, { text: 'hi', noteText: 'x' }));
+    expect(a).toMatchObject({ error: 'model_error', message: 'The model had trouble answering. Try again in a moment.' });
+    expect(a.errorDetail).toMatchObject({ engine: 'OpenAI-compatible', model: 'gpt-x', status: 401, code: 'auth' });
+    expect(a.errorDetail!.hint).toMatch(/API key/);
+    expect(a.errorDetail!.message).toContain('/srv/app/keys.json'); // the owner sees paths
+    expect(a.errorDetail!.debug).toContain('node_modules/undici');
+    expect(JSON.stringify(a)).not.toMatch(/sk-live|u:p@|\?k=1/);
+
+    const theirs = insertNoteRow(t.ctx, bob.userId);
+    const b = errorOf(await chat(bob, theirs, { text: 'hi', noteText: 'x' }));
+    expect(b.errorDetail).toMatchObject({ code: 'auth', status: 401 });
+    expect(b.errorDetail!.debug).toBeUndefined();
+    expect(JSON.stringify(b)).not.toMatch(/sk-live|u:p@|\/srv\/app|node_modules/);
+  });
+
+  it('a bug while answering says "something went wrong", with a detail too', async () => {
+    setProviderOverride({
+      ...real, name: 'mock', model: 'x', vision: false, complete: real.complete.bind(real),
+      // eslint-disable-next-line require-yield
+      async *stream(): AsyncIterable<StreamChunk> { throw new TypeError('undefined is not a function'); },
+    });
+    const id = insertNoteRow(t.ctx, bob.userId);
+    const r = await chat(bob, id, { text: 'hi', noteText: 'x' });
+    const err = (r.events.find((e) => e.type === 'error') as Extract<AiStreamEvent, { type: 'error' }>).error;
+    expect(err.message).toBe('Something went wrong while answering.');
+    expect(err.errorDetail).toMatchObject({ code: 'unknown', message: 'Something went wrong on the server while answering.' });
   });
 });
 

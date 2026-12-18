@@ -19,6 +19,7 @@ import type { ChatHistory, ThoughtResponse } from '../../shared/api';
 import type { ChatRequest } from '../../shared/ai';
 import { chatIdTaken, clearChat, getChatMessage, insertChatMessage, listChat } from '../ai/chat/repo';
 import { resumeChatTurn, runChatTurn } from '../ai/chat/run';
+import { chatErrorBody, viewerIsOwner } from '../ai/errorDetail';
 import { decideToolCall, expirePendingForNote } from '../ai/chat/approvals';
 
 export const CHAT_TEXT_MAX = 8000;
@@ -101,7 +102,7 @@ export function chatRouter(ctx: Ctx): Router {
       await runChatTurn(ctx, sse, { user, note, req: body, provider, userMessage, aiMessageId });
     } catch (e) {
       console.error('[chat]', e instanceof Error ? e.message : e);
-      sse.send({ type: 'error', error: { error: 'model_error', message: 'Something went wrong while answering.' } });
+      sse.send({ type: 'error', error: chatErrorBody(e, { provider, owner: viewerIsOwner(ctx, user.id) }) });
     } finally {
       sse.close();
     }
@@ -125,7 +126,7 @@ export function chatRouter(ctx: Ctx): Router {
       await resumeChatTurn(ctx, sse, { user, noteId: note.id, provider, call });
     } catch (e) {
       console.error('[chat]', e instanceof Error ? e.message : e);
-      sse.send({ type: 'error', error: { error: 'model_error', message: 'Something went wrong while answering.' } });
+      sse.send({ type: 'error', error: chatErrorBody(e, { provider, owner: viewerIsOwner(ctx, user.id) }) });
     } finally {
       sse.close();
     }

@@ -10,6 +10,7 @@ import type { NoteRow } from '../../notes/access';
 import type { AiProvider, ChatMsg, ContentPart } from '../provider/types';
 import { ProviderError } from '../provider/types';
 import { recordUsage } from '../usage';
+import { chatErrorBody, viewerIsOwner } from '../errorDetail';
 import { buildSystemPrompt } from '../prompts/system';
 import { resolvePersona } from '../../personas/resolve';
 import { listMemories, addMemory } from '../../memory/repo';
@@ -205,7 +206,7 @@ export async function runChatTurn(ctx: Ctx, sse: SseWriter, input: ChatTurnInput
   try {
     outcome = await runRounds(env, state);
   } catch (e) {
-    return turnFailed(ctx, sse, meta, state, e);
+    return turnFailed(ctx, sse, meta, state, provider, e);
   }
   return settleTurn(ctx, sse, meta, state, outcome);
 }
@@ -247,15 +248,13 @@ function saveProgress(ctx: Ctx, meta: TurnMeta, state: LoopState): ChatMessage |
     : updateChatMessage(ctx, meta.user.id, meta.noteId, meta.messageId, parts);
 }
 
-function turnFailed(ctx: Ctx, sse: SseWriter, meta: TurnMeta, state: LoopState, e: unknown): null {
+function turnFailed(ctx: Ctx, sse: SseWriter, meta: TurnMeta, state: LoopState, provider: AiProvider, e: unknown): null {
   if (!(e instanceof ProviderError)) console.error('[chat]', e instanceof Error ? e.message : e);
   recordUsage(ctx, meta.user.id, { task: 'chat', counted: false, web: meta.webOn, ...state.usage });
   // A resumed turn keeps its message: record how the decided calls ended.
   if (!meta.isNew) saveProgress(ctx, meta, state);
-  if (!sse.closed) {
-    const message = e instanceof ProviderError ? 'The model had trouble answering. Try again in a moment.' : 'Something went wrong while answering.';
-    sse.send({ type: 'error', error: { error: 'model_error', message } });
-  }
+  // The friendly line, plus what went wrong for the "Details" popover next to it.
+  if (!sse.closed) sse.send({ type: 'error', error: chatErrorBody(e, { provider, owner: viewerIsOwner(ctx, meta.user.id) }) });
   return null;
 }
 
@@ -390,7 +389,7 @@ export async function resumeChatTurn(ctx: Ctx, sse: SseWriter, input: ResumeInpu
     }
     outcome = (await processQueue(env, state)) ?? (await runRounds(env, state));
   } catch (e) {
-    return turnFailed(ctx, sse, meta, state, e);
+    return turnFailed(ctx, sse, meta, state, provider, e);
   }
   return settleTurn(ctx, sse, meta, state, outcome);
 }
