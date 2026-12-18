@@ -2,6 +2,7 @@
 //   GET   /api/settings                 -> SettingsResponseExt
 //   PATCH /api/settings                 SettingsPatchExt -> SettingsResponseExt (400 on any bad value)
 //   POST  /api/settings/delete-account  {email} (must match) -> {ok:true}, cookie cleared
+//                                       (409 owner_has_members leaves the session alone)
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../lib/http';
@@ -14,7 +15,7 @@ import { endSession } from '../auth/session';
 import { usageInfo } from '../ai/usage';
 import { getPrefs, savePrefs, describeIssue } from '../settings/prefs';
 import { ownAiState, updateOwnAi } from '../settings/ownAi';
-import { deleteAccount } from '../settings/account';
+import { assertMayDeleteAccount, deleteAccount } from '../settings/account';
 import { DELETE_ACCOUNT_PATH, DISPLAY_NAME_MAX, type SettingsResponseExt } from '../settings/contract';
 
 const patchSchema = z.strictObject({
@@ -84,6 +85,8 @@ export function settingsRouter(ctx: Ctx): Router {
     if (!email || email !== user.email.trim().toLowerCase()) {
       throw badRequest('Type the email address of this account to confirm.');
     }
+    // Refuse before signing out, so a blocked owner stays signed in.
+    assertMayDeleteAccount(ctx, user.id);
     endSession(ctx, req, res);
     deleteAccount(ctx, user.id);
     res.json({ ok: true });

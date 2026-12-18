@@ -151,6 +151,11 @@ describe('deleting the owner account', () => {
       expect(refused.status).toBe(409);
       expect(refused.body.error).toBe('owner_has_members');
       expect(t.ctx.db.prepare('SELECT 1 FROM users WHERE id = ?').get(owner.userId)).toBeTruthy();
+      // The refusal comes before sign-out: the owner is still signed in on this device.
+      const me = await owner.get('/api/auth/me');
+      expect(me.status).toBe(200);
+      expect(me.body.auth.role).toBe('owner');
+      expect((await owner.get('/api/settings')).status).toBe(200);
 
       expect((await member.post('/api/settings/delete-account', { email: 'member@example.com' })).status).toBe(200);
       const again = await t.login('owner@example.com');
