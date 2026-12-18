@@ -344,6 +344,49 @@ export function mockToolTurn(req: Pick<CompletionRequest, 'messages' | 'tools' |
   return calls.length ? { text: '', toolCalls: calls, finishReason: 'tool_calls' } : null;
 }
 
+// ---------- test-only failures ----------
+/**
+ * TEST-ONLY trigger. The mock runs only with AI_PROVIDER=mock (tests, e2e and local dev), never
+ * against a real model. "[[mock-fail:<kind>]]" in what the person wrote (the MESSAGE, TARGET,
+ * QUOTE or DRAW_BRIEF section, never the note or history around it) makes the mock throw the
+ * same error a real provider would for that kind, so tests can check the "Details" popover.
+ * Kinds: 401, 403, 404, 429, quota, 500, 503, timeout, refused, bad-url, cli-missing,
+ * cli-signin, too-large, not-json, bug (a plain Error, as from a bug on our side).
+ */
+export const MOCK_FAIL_RE = /\[\[mock-fail:([a-z0-9-]+)\]\]/i;
+
+/** The error for a `[[mock-fail:<kind>]]` kind, or null for an unknown kind. */
+export function mockFailure(kind: string): Error | null {
+  switch (kind.toLowerCase()) {
+    case '401': return new ProviderError('The AI service rejected the API key: Incorrect API key provided.', 401);
+    case '403': return new ProviderError('The AI service rejected the API key: This key has no access to the model.', 403);
+    case '404': return new ProviderError("The AI service returned 404: The model 'mock-large' does not exist.", 404);
+    case '429': return new ProviderError('The AI service is rate limiting requests: Rate limit reached for requests per minute.', 429);
+    case 'quota': return new ProviderError('The AI service is rate limiting requests: You exceeded your current quota (insufficient_quota).', 429);
+    case '500': return new ProviderError('The AI service returned 500: Internal server error.', 500);
+    case '503': return new ProviderError('The AI service returned 503: The server is overloaded.', 503);
+    case 'timeout': return new ProviderError('The AI took too long to answer.', 504, { code: 'timeout' });
+    case 'refused': return new ProviderError('Could not reach the AI server (fetch failed: ECONNREFUSED).', undefined, { code: 'unreachable', raw: 'fetch failed: ECONNREFUSED 127.0.0.1:11434' });
+    case 'bad-url': return new ProviderError('Could not reach the AI server (fetch failed: ENOTFOUND).', undefined, { code: 'bad_url', raw: 'fetch failed: getaddrinfo ENOTFOUND ai.invalid' });
+    case 'cli-missing': return new ProviderError('Mock CLI is not installed on this server, or not on its PATH.', 503, { code: 'cli_missing' });
+    case 'cli-signin': return new ProviderError('Sign in to Mock CLI in a terminal on the server first.', 401, { code: 'cli_signed_out' });
+    case 'too-large': return new ProviderError('Mock CLI wrote more output than this server accepts.', 502, { code: 'too_large' });
+    case 'not-json': return new ProviderError('The AI service sent a reply that was not JSON.', 502, { code: 'bad_reply' });
+    case 'bug': return new Error('mock: a bug on the server');
+    default: return null;
+  }
+}
+
+/** The failure asked for by the person's own words in this request, if any. */
+function requestedFailure(req: CompletionRequest): Error | null {
+  const prompt = promptOf(req.messages);
+  for (const tag of ['MESSAGE', 'TARGET', 'QUOTE', 'DRAW_BRIEF'] as const) {
+    const m = MOCK_FAIL_RE.exec(readSection(prompt, tag) ?? '');
+    if (m) return mockFailure(m[1]);
+  }
+  return null;
+}
+
 function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
@@ -399,12 +442,16 @@ export class MockProvider implements AiProvider {
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
     await wait(this.delayMs, req.signal);
+    const fail = requestedFailure(req);
+    if (fail) throw fail;
     const { text, turn } = this.answer(req);
     return this.result(req, text, turn);
   }
 
   async *stream(req: CompletionRequest): AsyncIterable<StreamChunk> {
     await wait(this.delayMs, req.signal);
+    const fail = requestedFailure(req);
+    if (fail) throw fail;
     const { text, turn } = this.answer(req);
     // Split on code points so a chunk never ends in half a surrogate pair.
     const chars = Array.from(text);

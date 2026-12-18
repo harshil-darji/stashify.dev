@@ -8,7 +8,7 @@ import {
 import { AI_CALL_NAME } from '../../shared/brand';
 import { DIAGRAM_EXAMPLE_SVG } from '../../shared/diagram';
 import { splitSentences } from '../../shared/anchor';
-import { MockProvider, MOCK_NO_ERROR_TEXT, MOCK_VENT_TEXT, silentMp3 } from '../../server/ai/provider/mock';
+import { MockProvider, MOCK_NO_ERROR_TEXT, MOCK_VENT_TEXT, mockFailure, silentMp3 } from '../../server/ai/provider/mock';
 import { parseModelJson, extractPartialStringField } from '../../server/ai/provider/json';
 import type { ChatMsg, StreamChunk } from '../../server/ai/provider/types';
 import { ProviderError } from '../../server/ai/provider/types';
@@ -316,5 +316,24 @@ describe('mock: transport behaviour', () => {
     expect(r.audio[1] & 0xe0).toBe(0xe0); // frame sync
     // 8 frames x 1152 samples at 44.1 kHz ≈ 0.21 s
     expect(r.audio.length).toBe(8 * 104);
+  });
+
+  it('a [[mock-fail:<kind>]] in what the person wrote throws that kind of error (test-only)', async () => {
+    const chat = (msg: string) => prompt('chat', { MESSAGE: msg });
+    const e = await mock.complete({ messages: chat('Hi [[mock-fail:429]]'), json: false }).catch((x) => x);
+    expect(e).toBeInstanceOf(ProviderError);
+    expect(e.status).toBe(429);
+    const s = await (async () => { try { for await (const _ of mock.stream({ messages: chat('[[mock-fail:timeout]]'), json: false })) { /* drain */ } return null; } catch (x) { return x as ProviderError; } })();
+    expect(s?.info?.code).toBe('timeout');
+    const r = await mock.complete({ messages: prompt('read', { TARGET: target('[[mock-fail:refused]] The sky.') }), json: true }).catch((x) => x);
+    expect(r.info?.code).toBe('unreachable');
+    expect(await mock.complete({ messages: chat('[[mock-fail:bug]]'), json: false }).catch((x) => x)).not.toBeInstanceOf(ProviderError);
+    for (const kind of ['401', '403', '404', 'quota', '500', '503', 'bad-url', 'cli-missing', 'cli-signin', 'too-large', 'not-json']) {
+      expect(mockFailure(kind), kind).toBeInstanceOf(ProviderError);
+    }
+    expect(mockFailure('nope')).toBeNull();
+    // Only the person's own words count: the phrase elsewhere (the note, history) does nothing.
+    const ok = await mock.complete({ messages: prompt('chat', { MESSAGE: 'hello', NOTE: '[[mock-fail:429]]' }), json: false });
+    expect(ok.text).toBeTruthy();
   });
 });
