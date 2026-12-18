@@ -1,11 +1,13 @@
-// OWNER: Slice D. Settings > People & access (owner only): who may sign up, invite links,
-// members, and the Google sign-in client. The Google client secret is write-only here: it is
+// OWNER: Slice D. Settings > People & access (owner only): when to ask for sign-in, the owner's
+// password, who may sign up, invite links, members, and the Google sign-in client. The Google client secret is write-only here: it is
 // never prefilled, never echoed, and cleared from memory as soon as it is sent.
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { APP_NAME } from '../../../../shared/brand';
-import type { AccessSettings, InviteSummary, SignupPolicy } from '../../../../shared/auth';
+import { PAGES } from '../../../../shared/api';
+import { PASSWORD_MAX_LENGTH, type AccessSettings, type InviteSummary, type SignInMode, type SignupPolicy } from '../../../../shared/auth';
 import { ApiError } from '../../lib/api';
 import { authApi, errorCode } from '../../lib/authApi';
+import { navigate } from '../../lib/router';
 import { useStore } from '../../lib/store';
 import { refreshAuth } from '../../state/boot';
 import { sessionStore } from '../../state/session';
@@ -72,6 +74,199 @@ function CopyField(props: { value: string; label: string; testId: string; copyKe
         {props.copied === props.copyKey ? 'Copied' : 'Copy'}
       </button>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- when to ask for sign-in
+
+const MODE_OPTIONS: { v: SignInMode; label: string; detail: string }[] = [
+  { v: 'always', label: 'Always', detail: 'Everyone signs in, on every device.' },
+  { v: 'home', label: 'Only away from home', detail: 'This computer and your home network open the notebook as you. Anyone else signs in.' },
+  { v: 'never', label: 'Never', detail: 'Anyone who can open this address is signed in as you.' },
+];
+
+const MODE_SAVED: Record<SignInMode, string> = {
+  always: 'Saved. Everyone signs in now.',
+  home: 'Saved. This computer and your home network sign you in automatically.',
+  never: 'Saved. Anyone who can open this address is signed in as you.',
+};
+
+function SignInModeRow({ data, update }: { data: AccessSettings; update: Update }) {
+  const s = data.signIn;
+  const shown = s.fromEnv ? s.mode : s.stored;
+  const [value, setValue] = useState<SignInMode>(shown);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  useEffect(() => { setValue(shown); }, [shown]);
+  // "Always" with no password and no other way in would lock the owner out.
+  const alwaysBlocked = !s.ownerHasPassword && !s.ownerOtherWayIn && shown !== 'always';
+
+  const save = async (v: SignInMode) => {
+    const before = value;
+    setValue(v);
+    setBusy(true);
+    setMsg(null);
+    try {
+      update(await authApi.patchAccess({ signInMode: v, ...(v === 'never' ? { confirmNever: true } : {}) }));
+      setConfirming(false);
+      setMsg({ text: MODE_SAVED[v], error: false });
+      void refreshAuth();
+    } catch (e) {
+      setValue(before);
+      setMsg({ text: errText(e), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const choose = (v: SignInMode) => {
+    setMsg(null);
+    if (v === 'never') { setConfirming(true); return; }
+    setConfirming(false);
+    void save(v);
+  };
+
+  return (
+    <SetRow
+      item={findItem(S, 'signInMode')}
+      stacked
+      hint="A password matters most when other people can reach this notebook. Pairing codes and invite links work in every mode."
+    >
+      {(ids) => (
+        <div className="sd-block" data-testid="sign-in-mode">
+          <fieldset className="sd-radios" disabled={s.fromEnv || busy} aria-labelledby={ids.labelId}>
+            {MODE_OPTIONS.map((o) => (
+              <label key={o.v} className="sd-radio sd-radio-detail">
+                <input
+                  type="radio"
+                  name="access-sign-in-mode"
+                  value={o.v}
+                  checked={(confirming ? 'never' : value) === o.v}
+                  disabled={s.fromEnv || (o.v === 'always' && alwaysBlocked)}
+                  onChange={() => choose(o.v)}
+                  data-testid={`sign-in-mode-${o.v}`}
+                />
+                <span>
+                  <span className="sd-radio-label">{o.label}</span>
+                  <span className="sd-radio-hint">{o.detail}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {s.fromEnv && (
+            <p className="set-muted" data-testid="sign-in-mode-env">Set by SIGN_IN_MODE on the server. Change it there.</p>
+          )}
+          {alwaysBlocked && !s.fromEnv && (
+            <p className="set-muted" data-testid="sign-in-mode-needs-password">
+              You don’t have a password, so “Always” would lock you out.{' '}
+              <button type="button" className="set-link" onClick={() => navigate(PAGES.settings('devices'))}>Set a password</button> first.
+            </p>
+          )}
+          {confirming && (
+            <div className="sd-warning" role="group" aria-labelledby={`${ids.labelId}-never`} data-testid="sign-in-mode-never-warning">
+              <p id={`${ids.labelId}-never`}>
+                <strong>Anyone who can open this address will be you.</strong> They can read, change and delete every note,
+                and change these settings. Choose this only if nobody else can reach this server.
+              </p>
+              <div className="set-actions">
+                <button type="button" className="set-btn is-danger" disabled={busy} onClick={() => void save('never')} data-testid="sign-in-mode-never-confirm">
+                  Sign everyone in as me
+                </button>
+                <button type="button" className="set-btn" disabled={busy} onClick={() => { setConfirming(false); setValue(shown); }} data-testid="sign-in-mode-never-cancel">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+          {msg && <p className={msg.error ? 'set-error' : 'set-status'} role={msg.error ? 'alert' : 'status'} data-testid="sign-in-mode-message">{msg.text}</p>}
+        </div>
+      )}
+    </SetRow>
+  );
+}
+
+// ---------------------------------------------------------------- the owner's password
+
+function OwnerPasswordRow({ data, update }: { data: AccessSettings; update: Update }) {
+  const has = data.signIn.ownerHasPassword;
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const id = useId();
+
+  const remove = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!current) { setMsg({ text: 'Enter your current password first.', error: true }); return; }
+    setBusy(true);
+    setMsg(null);
+    try {
+      await authApi.removePassword({ currentPassword: current });
+      setCurrent('');
+      setOpen(false);
+      update({ ...data, signIn: { ...data.signIn, ownerHasPassword: false } });
+      const a = sessionStore.get().auth;
+      if (a) sessionStore.patch({ auth: { ...a, hasPassword: false } });
+      setMsg({ text: 'Password removed.', error: false });
+      void authApi.access().then(update, () => {});
+    } catch (e2) {
+      setCurrent('');
+      setMsg({ text: errorCode(e2) === 'wrong_password' ? 'That isn’t your current password.' : errText(e2), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SetRow
+      item={findItem(S, 'ownerPassword')}
+      stacked
+      hint={has
+        ? 'You can sign in with your email and password from anywhere.'
+        : 'You don’t have a password. Add one to sign in from other places.'}
+    >
+      {() => (
+        <div className="sd-block" data-testid="owner-password">
+          {has ? (
+            !open ? (
+              <div className="set-actions">
+                <button type="button" className="set-btn" onClick={() => { setOpen(true); setMsg(null); }} data-testid="owner-password-remove-open">
+                  Remove password…
+                </button>
+              </div>
+            ) : (
+              <form className="set-own" onSubmit={remove} noValidate data-testid="owner-password-remove-form">
+                <label className="set-field" htmlFor={`${id}-cur`}>
+                  <span>Current password</span>
+                  <input
+                    id={`${id}-cur`}
+                    className="set-input"
+                    type="password"
+                    autoComplete="current-password"
+                    maxLength={PASSWORD_MAX_LENGTH}
+                    value={current}
+                    onChange={(e) => setCurrent(e.currentTarget.value)}
+                    data-testid="owner-password-current"
+                  />
+                </label>
+                <div className="set-actions">
+                  <button type="submit" className="set-btn is-danger" disabled={busy} data-testid="owner-password-remove">Remove password</button>
+                  <button type="button" className="set-btn" onClick={() => { setOpen(false); setCurrent(''); setMsg(null); }}>Cancel</button>
+                </div>
+              </form>
+            )
+          ) : (
+            <div className="set-actions">
+              <button type="button" className="set-btn" onClick={() => navigate(PAGES.settings('devices'))} data-testid="owner-password-set">
+                Set a password
+              </button>
+            </div>
+          )}
+          {msg && <p className={msg.error ? 'set-error' : 'set-status'} role={msg.error ? 'alert' : 'status'} data-testid="owner-password-message">{msg.text}</p>}
+        </div>
+      )}
+    </SetRow>
   );
 }
 
@@ -432,6 +627,8 @@ export function AccessSection() {
   return (
     <>
       <SectionIntro>You own this {APP_NAME}. Decide who can create an account and how people sign in.</SectionIntro>
+      <SignInModeRow data={data} update={setData} />
+      <OwnerPasswordRow data={data} update={setData} />
       <SignupsRow data={data} update={setData} />
       <InvitesRow data={data} update={setData} />
       <MembersRow data={data} />

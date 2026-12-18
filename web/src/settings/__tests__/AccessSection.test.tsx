@@ -240,3 +240,110 @@ describe('AccessSection: Google sign-in', () => {
     expect((screen.getByTestId('google-redirect') as HTMLInputElement).value).toBe('https://x/cb');
   });
 });
+
+describe('AccessSection: when to ask for sign-in', () => {
+  const withSignIn = (over: Partial<AccessSettings['signIn']>) =>
+    baseAccess({ signIn: { mode: 'always', stored: 'always', fromEnv: false, ownerHasPassword: true, ownerOtherWayIn: false, ...over } });
+  const radio = (v: string) => screen.getByTestId(`sign-in-mode-${v}`) as HTMLInputElement;
+
+  it('shows the three choices with the stored one picked', async () => {
+    access = withSignIn({ mode: 'home', stored: 'home' });
+    render(<AccessSection />);
+    await screen.findByTestId('sign-in-mode');
+    expect(radio('home').checked).toBe(true);
+    expect(radio('always').checked).toBe(false);
+    expect(screen.getByText('Only away from home')).toBeTruthy();
+    expect(screen.getByText('Anyone who can open this address is signed in as you.')).toBeTruthy();
+  });
+
+  it('saves "home" straight away', async () => {
+    const base = respond;
+    respond = (c) => (c.method === 'PATCH' ? { status: 200, body: withSignIn({ mode: 'home', stored: 'home' }) } : base(c));
+    render(<AccessSection />);
+    await userEvent.click(await screen.findByTestId('sign-in-mode-home'));
+    await waitFor(() => expect(writes()[0]).toEqual({ url: '/api/admin/access', method: 'PATCH', body: { signInMode: 'home' } }));
+    expect((await screen.findByTestId('sign-in-mode-message')).textContent).toMatch(/home network sign you in automatically/);
+    expect(radio('home').checked).toBe(true);
+  });
+
+  it('asks for a deliberate confirm before "never", and can be cancelled', async () => {
+    const base = respond;
+    respond = (c) => (c.method === 'PATCH' ? { status: 200, body: withSignIn({ mode: 'never', stored: 'never' }) } : base(c));
+    render(<AccessSection />);
+    await userEvent.click(await screen.findByTestId('sign-in-mode-never'));
+    const warning = screen.getByTestId('sign-in-mode-never-warning');
+    expect(warning.textContent).toMatch(/Anyone who can open this address will be you/);
+    expect(writes()).toHaveLength(0);
+    await userEvent.click(screen.getByTestId('sign-in-mode-never-cancel'));
+    expect(screen.queryByTestId('sign-in-mode-never-warning')).toBeNull();
+    expect(radio('always').checked).toBe(true);
+    expect(writes()).toHaveLength(0);
+
+    await userEvent.click(screen.getByTestId('sign-in-mode-never'));
+    await userEvent.click(screen.getByTestId('sign-in-mode-never-confirm'));
+    await waitFor(() => expect(writes()[0]).toEqual({ url: '/api/admin/access', method: 'PATCH', body: { signInMode: 'never', confirmNever: true } }));
+    await waitFor(() => expect(screen.queryByTestId('sign-in-mode-never-warning')).toBeNull());
+    expect(radio('never').checked).toBe(true);
+  });
+
+  it('shows the server’s refusal and puts the choice back', async () => {
+    access = withSignIn({ mode: 'never', stored: 'never', ownerHasPassword: false, ownerOtherWayIn: true });
+    const base = respond;
+    respond = (c) => (c.method === 'PATCH' ? { status: 409, body: { error: 'would_lock_out', message: 'Set a password first.' } } : base(c));
+    render(<AccessSection />);
+    await userEvent.click(await screen.findByTestId('sign-in-mode-always'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Set a password first.');
+    expect(radio('never').checked).toBe(true);
+  });
+
+  it('turns "Always" off while the owner has no password and no other way in', async () => {
+    access = withSignIn({ mode: 'home', stored: 'home', ownerHasPassword: false });
+    render(<AccessSection />);
+    await screen.findByTestId('sign-in-mode');
+    expect(radio('always').disabled).toBe(true);
+    expect(radio('never').disabled).toBe(false);
+    expect(screen.getByTestId('sign-in-mode-needs-password').textContent).toMatch(/would lock you out/);
+  });
+
+  it('is read-only when SIGN_IN_MODE is set on the server', async () => {
+    access = withSignIn({ mode: 'never', stored: 'always', fromEnv: true });
+    render(<AccessSection />);
+    await screen.findByTestId('sign-in-mode');
+    expect(radio('never').checked).toBe(true);
+    for (const v of ['always', 'home', 'never']) expect(radio(v).matches(':disabled')).toBe(true);
+    expect(screen.getByTestId('sign-in-mode-env').textContent).toMatch(/SIGN_IN_MODE/);
+  });
+});
+
+describe('AccessSection: the owner’s password', () => {
+  it('removes it with the current password', async () => {
+    const base = respond;
+    respond = (c) => {
+      if (c.method !== 'DELETE' || c.url !== '/api/account/password') return base(c);
+      access = baseAccess({ signIn: { ...access.signIn, ownerHasPassword: false } });
+      return { status: 200, body: { ok: true } };
+    };
+    render(<AccessSection />);
+    await userEvent.click(await screen.findByTestId('owner-password-remove-open'));
+    await userEvent.click(screen.getByTestId('owner-password-remove'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/current password/);
+    expect(writes()).toHaveLength(0);
+    await userEvent.type(screen.getByTestId('owner-password-current'), 'correct horse battery');
+    await userEvent.click(screen.getByTestId('owner-password-remove'));
+    await waitFor(() => expect(writes()[0]).toEqual({ url: '/api/account/password', method: 'DELETE', body: { currentPassword: 'correct horse battery' } }));
+    expect((await screen.findByTestId('owner-password-message')).textContent).toBe('Password removed.');
+    expect(await screen.findByTestId('owner-password-set')).toBeTruthy();
+    expect(sessionStore.get().auth?.hasPassword).toBe(false);
+  });
+
+  it('explains a refusal and clears the typed password', async () => {
+    const base = respond;
+    respond = (c) => (c.method === 'DELETE' ? { status: 409, body: { error: 'would_lock_out', message: 'You’d be locked out.' } } : base(c));
+    render(<AccessSection />);
+    await userEvent.click(await screen.findByTestId('owner-password-remove-open'));
+    await userEvent.type(screen.getByTestId('owner-password-current'), 'correct horse battery');
+    await userEvent.click(screen.getByTestId('owner-password-remove'));
+    expect((await screen.findByRole('alert')).textContent).toBe('You’d be locked out.');
+    expect((screen.getByTestId('owner-password-current') as HTMLInputElement).value).toBe('');
+  });
+});

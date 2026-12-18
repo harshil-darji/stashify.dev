@@ -5,7 +5,7 @@ import {
   type AccessPatch, type AccessSettings, type AuthUserResponse, type CreateInviteRequest,
   type CreateInviteResponse, type Device, type DevicePatch, type DevicesResponse, type GoogleClientPut,
   type InviteInfo, type PairingCodeResponse, type PairRedeemRequest, type PasswordSignInRequest,
-  type PasswordSignUpRequest, type SetPasswordRequest, type SetupRequest,
+  type PasswordSignUpRequest, type RemovePasswordRequest, type SetPasswordRequest, type SetupRequest,
 } from '../../../shared/auth';
 import { ROUTES, type MagicRequest, type MagicResponse } from '../../../shared/api';
 import { ApiError, request } from './api';
@@ -23,6 +23,8 @@ export const authApi = {
   magicRequest: (b: MagicRequestWithInvite) => request<MagicResponse>('POST', ROUTES.auth.magicRequest, b),
   // signed in
   setPassword: (b: SetPasswordRequest) => request<{ ok: true }>('PUT', AUTH_ROUTES.password, b),
+  /** Owner only. */
+  removePassword: (b: RemovePasswordRequest) => request<{ ok: true }>('DELETE', AUTH_ROUTES.password, b),
   pairingCode: () => request<PairingCodeResponse>('POST', AUTH_ROUTES.pairingCode, {}),
   devices: () => request<DevicesResponse>('GET', AUTH_ROUTES.devices),
   renameDevice: (id: string, b: DevicePatch) => request<{ device: Device }>('PATCH', AUTH_ROUTES.device(id), b),

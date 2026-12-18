@@ -49,6 +49,8 @@ export const SECTION_ITEMS: Record<string, SettingItem[]> = {
     { id: 'devices', label: 'Signed-in devices', keywords: ['devices', 'sessions', 'browsers', 'sign out', 'revoke', 'rename'] },
   ],
   access: [
+    { id: 'signInMode', label: 'When to ask for sign-in', keywords: ['sign in', 'password', 'optional', 'automatic', 'home', 'network', 'always', 'never', 'local'] },
+    { id: 'ownerPassword', label: 'Your password', keywords: ['password', 'remove password', 'no password', 'optional'] },
     { id: 'signups', label: 'Who can sign up', keywords: ['sign-ups', 'signups', 'open', 'invite only', 'register'] },
     { id: 'invites', label: 'Invites', keywords: ['invite', 'link', 'people', 'add'] },
     { id: 'members', label: 'Members', keywords: ['members', 'people', 'accounts', 'users', 'owner'] },
