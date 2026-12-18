@@ -77,7 +77,7 @@ export function getProvider(ctx: Ctx, userId: string | null): AiProvider | null 
   if (cli) return cliProvider(ctx, cli.engine, cli.model);
   const tts = ctx.config.tts.model;
   if (ai.provider === 'mock') return new MockProvider({ delayMs: ai.mockDelayMs, tts: !!tts });
-  // A user's own connection (Settings > Profile): their key, and their base URL / model only
+  // A user's own connection (Settings › AI): their key, and their base URL / model only
   // together with that key, so the server's key never goes to a user-chosen URL.
   const own = userId && ownKeyAllowed(ctx, userId) ? getOwnAi(ctx, userId) : null;
   return new OpenAiProvider({

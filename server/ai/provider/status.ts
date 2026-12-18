@@ -7,8 +7,8 @@ import { getProvider, unavailableReason } from './index';
 
 export const AI_STATUS_MESSAGES = {
   disabled: 'AI notes are switched off on this server for now. Your writing still saves as usual.',
-  none: 'No AI is set up on this server. You can add your own API key in Settings. Your writing still saves as usual.',
-  no_key: 'The AI needs an API key. You can add your own in Settings. Your writing still saves as usual.',
+  none: 'No AI is set up on this server. Sign in to Claude Code, Codex or Grok on this computer, or add an API key in Settings › AI. Your writing still saves as usual.',
+  no_key: 'The AI needs an API key. You can add your own in Settings › AI. Your writing still saves as usual.',
   limit: "You have used this month's AI responses. Your writing still saves as usual.",
 } as const;
 
