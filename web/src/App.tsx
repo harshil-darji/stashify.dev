@@ -4,7 +4,7 @@ import { navigate, useRoute, type Route } from './lib/router';
 import { useStore } from './lib/store';
 import { sessionStore } from './state/session';
 import { bootSession, watchPrefs, watchSignIn } from './state/boot';
-import { installGlobalShortcuts } from './state/shell';
+import { dropEarlyShortcuts, holdEarlyShortcuts, installGlobalShortcuts } from './state/shell';
 import { PAGES } from '../../shared/api';
 import { SignIn } from './pages/SignIn';
 import { NotePage } from './pages/NotePage';
@@ -33,6 +33,13 @@ export function App() {
   }, []);
 
   const signedIn = status === 'signedIn';
+  // Declared before the install effect: on the switch to signed in, this one's cleanup runs
+  // first and the held Mod-K (if any) is picked up by installGlobalShortcuts.
+  useEffect(() => {
+    if (status === 'loading') return holdEarlyShortcuts();
+    if (status === 'signedOut') dropEarlyShortcuts();
+    return undefined;
+  }, [status]);
   useEffect(() => (signedIn ? installGlobalShortcuts() : undefined), [signedIn]);
 
   // Signed in but sitting on /signin (e.g. an old tab): go home.

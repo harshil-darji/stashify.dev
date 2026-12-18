@@ -96,10 +96,46 @@ function selectionAskTarget(target: EventTarget | null): boolean {
   return el instanceof Element && !!el.closest('[data-testid="selection-toolbar"]');
 }
 
-/** Install the window listeners. Returns an uninstaller. */
+// A Mod-K pressed while the session is still loading (the boot screen, right after a page
+// load) has no shell listener to land on yet. Hold it, so quick find opens once the writer is
+// signed in instead of the key being lost (or reaching the browser's own Ctrl-K).
+let heldQuickFind = false;
+let releaseHold: (() => void) | null = null;
+
+/**
+ * While the session loads: catch Mod-K and remember it. Idempotent (main.tsx starts it before
+ * React mounts, App keeps it while status is 'loading'). Returns the uninstaller.
+ */
+export function holdEarlyShortcuts(): () => void {
+  if (releaseHold) return releaseHold;
+  const mac = isMacPlatform();
+  const onKey = (e: KeyboardEvent) => {
+    if (matchShortcut(e, mac) !== 'quickFind') return;
+    e.preventDefault();
+    heldQuickFind = true;
+  };
+  window.addEventListener('keydown', onKey, true);
+  const release = () => {
+    window.removeEventListener('keydown', onKey, true);
+    if (releaseHold === release) releaseHold = null;
+  };
+  releaseHold = release;
+  return release;
+}
+
+/** Forget a held Mod-K (e.g. the session turned out to be signed out). */
+export function dropEarlyShortcuts(): void {
+  heldQuickFind = false;
+}
+
+/** Install the window listeners. Returns an uninstaller. Opens quick find if Mod-K was held. */
 export function installGlobalShortcuts(): () => void {
   const mac = isMacPlatform();
   let escSig: string | null = null;
+  if (heldQuickFind) {
+    heldQuickFind = false;
+    setQuickFindOpen(true);
+  }
 
   const onCapture = (e: KeyboardEvent) => {
     const action = matchShortcut(e, mac);

@@ -93,7 +93,7 @@ import { ApiError } from '../../web/src/lib/api';
 import { matchShortcut } from '../../web/src/lib/shortcuts';
 import { noteSession, initialNoteSession } from '../../web/src/state/noteSession';
 import { sessionStore } from '../../web/src/state/session';
-import { closeTopOverlay, installGlobalShortcuts } from '../../web/src/state/shell';
+import { closeTopOverlay, dropEarlyShortcuts, holdEarlyShortcuts, installGlobalShortcuts } from '../../web/src/state/shell';
 import { AiNotice, aiNoticeText } from '../../web/src/pages/AiNotice';
 import { NamePrompt } from '../../web/src/onboarding/NamePrompt';
 import { pickHomeNote } from '../../web/src/pages/HomeRedirect';
@@ -254,6 +254,35 @@ describe('global shortcuts', () => {
     sessionStore.patch({ ai: { ...aiOk, enabled: false } });
     btn.dispatchEvent(key('Enter', { ctrlKey: true }));
     expect(asked).toHaveLength(1);
+  });
+});
+
+// ===================================================================================
+describe('Mod-K pressed while the session loads', () => {
+  it('is held and opens quick find once the shell installs', () => {
+    const release = holdEarlyShortcuts();
+    expect(holdEarlyShortcuts()).toBe(release); // main.tsx and App both hold: one listener
+    const ev = key('k', { ctrlKey: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(sessionStore.get().quickFindOpen).toBe(false);
+    release();
+    const uninstall = installGlobalShortcuts();
+    expect(sessionStore.get().quickFindOpen).toBe(true);
+    uninstall();
+    // used up: a later install opens nothing
+    sessionStore.patch({ quickFindOpen: false });
+    installGlobalShortcuts()();
+    expect(sessionStore.get().quickFindOpen).toBe(false);
+  });
+
+  it('is dropped when the session turns out signed out', () => {
+    const release = holdEarlyShortcuts();
+    window.dispatchEvent(key('k', { ctrlKey: true }));
+    release();
+    dropEarlyShortcuts();
+    installGlobalShortcuts()();
+    expect(sessionStore.get().quickFindOpen).toBe(false);
   });
 });
 
