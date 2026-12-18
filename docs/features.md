@@ -22,6 +22,7 @@ Signing in and connecting apps:
 | ![The side chat asking before an app call that makes changes](screenshots/chat-approval.png) | ![Sign-in with every method on (development)](screenshots/signin.png) |
 | ![Settings: AI engine, using the owner's own command-line tool](screenshots/settings-ai-engine.png) | ![Settings › AI, the first section, with the engine list and your own key](screenshots/settings-ai-section.png) |
 | ![Co-writer mode: the side chat drafts an intro on request](screenshots/cowriter.png) | ![The margin menu: Resolve all, Dismiss all, Clear and go quiet](screenshots/margin-menu.png) |
+| ![The margin bar: lost and resolved notes in view at the top of the margin, far down a long note](screenshots/margin-bar.png) | |
 
 ## Everything it does
 
@@ -41,6 +42,7 @@ Signing in and connecting apps:
 - **Look at this** (`Mod-Enter` on a selection), **Ask…** (a question about the selection), and **Sketch it** (a small explanatory diagram you can step through).
 - **Threads.** Reply to any note. Resolve, dismiss (with undo), or pin it. Replies stream in. A thread resolves itself when you say you've got it. Copy, read aloud, open full screen, or turn a thread into a new note.
 - **Clear a noisy margin.** While a note has open margin notes, the header shows a count (**3 open**). Its menu has **Resolve all**, **Dismiss all**, and **Clear and go quiet**, which dismisses them all and switches the note to "Only when asked". Pinned notes always stay, and one Undo brings everything back, the reading mode included.
+- **The margin bar.** "1 note lost its sentence" and "Show resolved (2)" stay pinned at the top of the right margin while you scroll, so you never have to go to the end of a long note to find them. On narrow screens they sit in the bottom corner.
 - **Steer this note.** Give a note a goal ("quiz me, don't give me answers", "I'm venting, no advice") and the AI follows it.
 - **Reviewers.** Pick a reviewer for each note: a close reader, a Socratic questioner, a line editor, a skeptic, a systems thinker, or a listener for journaling. Write your own; every edit is versioned and old versions can be restored.
 - **Web lookups** (optional, per note). The AI can check claims against a search engine and cites sources as `[1]`.
