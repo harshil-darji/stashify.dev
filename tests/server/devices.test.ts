@@ -148,6 +148,16 @@ describe('changing the password', () => {
     expect(m.auth.hasPassword).toBe(true);
   });
 
+  it('a session made from a pairing code can’t set a first password', async () => {
+    const c = await session(t, 'paired@example.com');
+    const code = (await req(t, c, 'POST', AUTH_ROUTES.pairingCode, {})).body.code;
+    const r = await fetch(t.url + AUTH_ROUTES.pairRedeem, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+    const paired = r.headers.getSetCookie()[0].split(';')[0];
+    const set = await req(t, paired, 'PUT', AUTH_ROUTES.password, { password: PW });
+    expect(set.status).toBe(403);
+    expect(set.body.error).toBe('reauth_required');
+  });
+
   it('changing it needs the current password and signs other devices out', async () => {
     const c1 = await session(t, 'change@example.com');
     expect((await req(t, c1, 'PUT', AUTH_ROUTES.password, { password: PW })).status).toBe(200);

@@ -80,10 +80,11 @@ export function devicesRouter(ctx: Ctx): Router {
       currentPw.succeed(key);
     } else {
       // A first password: only right after signing in, so a borrowed open session can't add one.
+      // A session made from a pairing code doesn't count: any open session can mint one.
       const session = hash
-        ? (ctx.db.prepare('SELECT created_at FROM sessions WHERE id_hash = ?').get(hash) as { created_at: number } | undefined)
+        ? (ctx.db.prepare('SELECT created_at, method FROM sessions WHERE id_hash = ?').get(hash) as { created_at: number; method: string | null } | undefined)
         : undefined;
-      if (!session || ctx.now() - session.created_at > RECENT_SIGNIN_MS) {
+      if (!session || session.method === 'pairing' || ctx.now() - session.created_at > RECENT_SIGNIN_MS) {
         throw new HttpError(403, 'reauth_required', 'Sign in again, then set your password within 10 minutes.');
       }
     }
