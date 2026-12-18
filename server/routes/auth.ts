@@ -69,9 +69,9 @@ export function authRouter(ctx: Ctx, opts: AuthRouterOptions = {}): Router {
   // Password sign-in: 5 misses per email+IP lock that pair for 5 minutes; 20 misses per email
   // from anywhere lock the email for 15 minutes. Pairing: 100 misses in 10 minutes from anyone
   // lock redemption for everyone (a guessing run against the 10^8 code space).
-  const pwPair = new Throttle({ max: LOGIN_MAX_FAILURES, windowMs: WINDOW_MS, lockMs: LOGIN_LOCK_MS, now: ctx.now });
-  const pwEmail = new Throttle({ max: 20, windowMs: WINDOW_MS, lockMs: WINDOW_MS, now: ctx.now });
-  const pairGlobal = new Throttle({ max: 100, windowMs: PAIR_WINDOW_MS, lockMs: PAIR_WINDOW_MS, now: ctx.now });
+  const pwPair = new Throttle({ max: LOGIN_MAX_FAILURES, windowMs: WINDOW_MS, lockMs: LOGIN_LOCK_MS, now: () => ctx.now() });
+  const pwEmail = new Throttle({ max: 20, windowMs: WINDOW_MS, lockMs: WINDOW_MS, now: () => ctx.now() });
+  const pairGlobal = new Throttle({ max: 100, windowMs: PAIR_WINDOW_MS, lockMs: PAIR_WINDOW_MS, now: () => ctx.now() });
   // With dev-login on, anyone can already sign in as any address, so returning the link leaks
   // nothing more; this lets the production-mode e2e server (ENABLE_DEV_LOGIN=1) use it too.
   const exposeLink = () => ctx.config.exposeMagicLink || ctx.config.devLogin;

@@ -20,7 +20,7 @@ export function devicesRouter(ctx: Ctx): Router {
   const r = Router();
   const pairingPerUser = rateLimit({ windowMs: 10 * 60_000, max: 20, key: (req) => req.res?.locals.user?.id ?? null });
   // Wrong current passwords on the change form lock that form for the user, like sign-in does.
-  const currentPw = new Throttle({ max: LOGIN_MAX_FAILURES, windowMs: 15 * 60_000, lockMs: LOGIN_LOCK_MS, now: ctx.now });
+  const currentPw = new Throttle({ max: LOGIN_MAX_FAILURES, windowMs: 15 * 60_000, lockMs: LOGIN_LOCK_MS, now: () => ctx.now() });
 
   r.get(AUTH_ROUTES.devices, (req, res) => {
     const user = currentUser(res);
