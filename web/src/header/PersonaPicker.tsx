@@ -24,7 +24,7 @@ export function PersonaPicker(p: { noteId: string; value: string | null; onChang
       testId="persona-picker"
       label={`${HDR.personaLabel}: ${name}`}
       title={cur?.current.tagline}
-      data={{ personaId: cur?.id ?? '' }}
+      data={{ 'persona-id': cur?.id ?? '' }}
       menu={(close) => (
         <div className="hdr-list">
           {loading && live.length === 0 && <p className="hdr-empty">…</p>}

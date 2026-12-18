@@ -16,7 +16,8 @@ export interface MenuProps {
   className?: string;
   buttonClassName?: string;
   title?: string;
-  /** Extra data attributes for the button (e.g. data-mode). */
+  /** Extra data attributes for the button, keys in kebab case: { 'persona-id': x } → data-persona-id
+   *  (HTML lowercases attribute names, so a camelCase key would come out as data-personaid). */
   data?: Record<string, string>;
   onOpenChange?(open: boolean): void;
 }
