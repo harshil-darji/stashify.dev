@@ -230,6 +230,35 @@ test.describe('screenshots', () => {
     await shot(page, 'note-dark');
   });
 
+  test('error details next to a failed chat answer, light and dark', async ({ page, signIn, createNote, openNote }) => {
+    await signIn({ email: 'sam.rivera@example.com', name: 'Sam Rivera' });
+    const id = await createNote({ title: 'Kitchen science', markdown: SAMPLE_NOTE });
+    await openNote(id);
+    // The mock AI fails on its test-only "[[mock-fail:<kind>]]" phrase. Add it on the way out, so
+    // the message on screen stays the one the person typed.
+    await page.route('**/api/notes/*/chat', async (route) => {
+      const body = JSON.parse(route.request().postData() ?? '{}') as { text?: string };
+      await route.continue({ postData: JSON.stringify({ ...body, text: `${body.text ?? ''} [[mock-fail:429]]` }) });
+    });
+    await page.locator(sel.chatButton).click();
+    const panel = page.locator(sel.chatPanel);
+    await expect(panel).toBeVisible();
+    await page.locator(sel.chatInput).fill('Is my rising time right for a cold kitchen?');
+    await page.locator(sel.chatInput).press('Enter');
+    const notice = panel.getByTestId('chat-notice');
+    await expect(notice).toContainText('The model had trouble answering', { timeout: 15_000 });
+    await notice.getByTestId('chat-error-details-link').click();
+    const pop = page.getByTestId('chat-error-details');
+    await expect(pop).toHaveAttribute('data-placed', 'true');
+    await expect(pop.getByTestId('chat-error-details-status')).toHaveText('429');
+    // The chat panel is fixed to the window, so a full-page picture would cut it short.
+    await shot(page, 'error-details', { fullPage: false });
+
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    await expect(pop).toBeVisible();
+    await shot(page, 'error-details-dark', { fullPage: false });
+  });
+
   test('settings', async ({ page, signIn, api }) => {
     await signIn({ email: 'lee.park@example.com', name: 'Lee Park' });
     await api.patchSettings({ displayName: 'Lee Park' });

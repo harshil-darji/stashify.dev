@@ -25,6 +25,7 @@ Signing in and connecting apps:
 | ![Co-writer mode: the side chat drafts an intro on request](screenshots/cowriter.png) | ![The margin menu: Resolve all, Dismiss all, Clear and go quiet](screenshots/margin-menu.png) |
 | ![The margin bar: lost and resolved notes in view at the top of the margin, far down a long note](screenshots/margin-bar.png) | ![Desktop: wider margin notes and a wider side chat, dragged from their edges](screenshots/layout-desktop.png) |
 | ![Tablet: the note with its margin question beside it](screenshots/layout-tablet.png) | ![Phone: the margin question opens right under its sentence](screenshots/layout-phone.png) |
+| ![A failed side chat answer: the friendly line with its Details popover open](screenshots/error-details.png) | ![The same Details popover in dark mode](screenshots/error-details-dark.png) |
 
 ## Everything it does
 
@@ -59,6 +60,7 @@ Signing in and connecting apps:
 - With [apps connected](connect-apps.md), it can look things up in them on its own, and asks you before anything that would change something there.
 - It only remembers things about you when you ask ("remember that I teach 9th grade"), and shows you what it saved, with undo.
 - By default it won't write your essay for you. It will help you write it.
+- **Error details.** When the model fails, the short friendly line gets a **Details** link that opens a small popover with the engine and model, the HTTP status, a cleaned-up error message (keys and tokens removed), a one-line fix where the cause is known, and **Copy details**. Margin asks, replies, sketches and read-along failures show the same link on their notice.
 
 ### Co-writer mode
 
