@@ -2,7 +2,7 @@
 // POST {baseUrl}/chat/completions, JSON mode with a fallback for servers that reject it,
 // SSE streaming, vision content parts, optional /audio/speech TTS. Errors become ProviderError.
 // The API key is sent only in the Authorization header and never appears in errors or logs.
-import type { AiProvider, ChatMsg, CompletionRequest, CompletionResult, ContentPart, StreamChunk, TokenUsage } from './types';
+import type { AiProvider, ChatMsg, CompletionRequest, CompletionResult, ContentPart, StreamChunk, TokenUsage, ToolCall } from './types';
 import { ProviderError } from './types';
 
 export interface OpenAiOptions {
@@ -108,6 +108,11 @@ function adjustForBadRequest(body: Body, message: string): Body | null {
     const { stream_options: _so, ...rest } = body;
     return rest;
   }
+  // Servers and models without function calling: answer without tools (the caller is told).
+  if (body.tools && /tool|function/.test(msg)) {
+    const { tools: _t, tool_choice: _tc, ...rest } = body;
+    return rest;
+  }
   if (body.max_tokens !== undefined && /max_tokens/.test(msg) && /max_completion_tokens/.test(msg)) {
     const { max_tokens, ...rest } = body;
     return { ...rest, max_completion_tokens: max_tokens };
@@ -119,10 +124,65 @@ function adjustForBadRequest(body: Body, message: string): Body | null {
   return null;
 }
 
+type FinishReason = NonNullable<CompletionResult['finishReason']>;
+
+function finishReasonOf(raw: unknown, toolCalls: ToolCall[]): FinishReason {
+  // Some local servers report 'stop' even when the message carries tool calls.
+  if (toolCalls.length) return 'tool_calls';
+  if (raw === 'stop' || raw === 'length' || raw === 'tool_calls') return raw;
+  if (raw === 'function_call') return 'tool_calls';
+  return raw == null ? 'stop' : 'other';
+}
+
+interface RawToolCall { index?: number; id?: unknown; type?: unknown; function?: { name?: unknown; arguments?: unknown } }
+
+/** tool_calls of a whole (non-streamed) message. Calls without a name are dropped. */
+function toolCallsOf(raw: unknown): ToolCall[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ToolCall[] = [];
+  raw.forEach((c: RawToolCall, i) => {
+    const name = typeof c?.function?.name === 'string' ? c.function.name : '';
+    if (!name) return;
+    const args = c.function?.arguments;
+    out.push({
+      id: typeof c.id === 'string' && c.id ? c.id : `call_${i}`,
+      name,
+      arguments: typeof args === 'string' ? args : args && typeof args === 'object' ? JSON.stringify(args) : '',
+    });
+  });
+  return out;
+}
+
+/** Assembles streamed tool_calls fragments: id and name from the first fragment of an index,
+ *  then the arguments concatenated in order. */
+export class ToolCallAssembler {
+  private readonly calls = new Map<number, { id: string; name: string; arguments: string }>();
+  push(fragments: unknown): void {
+    if (!Array.isArray(fragments)) return;
+    fragments.forEach((f: RawToolCall, pos) => {
+      const index = typeof f?.index === 'number' ? f.index : pos;
+      let c = this.calls.get(index);
+      if (!c) { c = { id: '', name: '', arguments: '' }; this.calls.set(index, c); }
+      if (typeof f.id === 'string' && f.id && !c.id) c.id = f.id;
+      const fn = f.function;
+      if (fn && typeof fn.name === 'string' && fn.name && !c.name) c.name = fn.name;
+      if (fn && typeof fn.arguments === 'string') c.arguments += fn.arguments;
+      else if (fn && fn.arguments && typeof fn.arguments === 'object') c.arguments += JSON.stringify(fn.arguments);
+    });
+  }
+  result(): ToolCall[] {
+    return [...this.calls.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .filter(([, c]) => c.name)
+      .map(([i, c]) => ({ id: c.id || `call_${i}`, name: c.name, arguments: c.arguments }));
+  }
+}
+
 export class OpenAiProvider implements AiProvider {
   readonly name = 'openai' as const;
   readonly model: string;
   readonly vision: boolean;
+  readonly tools = true;
   readonly speak?: AiProvider['speak'];
   private readonly baseUrl: string;
   private readonly apiKey: string;
@@ -155,6 +215,14 @@ export class OpenAiProvider implements AiProvider {
   /** Content parts pass through for vision models; text-only models get the text parts only. */
   private prepareMessages(messages: ChatMsg[]): unknown[] {
     return messages.map((m) => {
+      if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId ?? '', content: messageText(m) };
+      if (m.role === 'assistant' && m.toolCalls?.length) {
+        return {
+          role: 'assistant',
+          content: messageText(m) || null,
+          tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })),
+        };
+      }
       if (typeof m.content === 'string') return { role: m.role, content: m.content };
       if (this.vision) {
         return {
@@ -171,6 +239,10 @@ export class OpenAiProvider implements AiProvider {
     if (req.temperature !== undefined) body.temperature = req.temperature;
     if (req.maxTokens !== undefined) body.max_tokens = req.maxTokens;
     if (req.json) body.response_format = { type: 'json_object' };
+    if (req.tools?.length) {
+      body.tools = req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
+      body.tool_choice = req.toolChoice ?? 'auto';
+    }
     return body;
   }
 
@@ -204,6 +276,11 @@ export class OpenAiProvider implements AiProvider {
 
   /** POST with retries for 429/5xx and one-at-a-time fallbacks for 400s on optional fields. */
   private async post(path: string, body: Body, signal: AbortSignal): Promise<Response> {
+    return (await this.postBody(path, body, signal)).res;
+  }
+
+  /** Like post(), and also says which body was finally accepted (to tell whether tools were dropped). */
+  private async postBody(path: string, body: Body, signal: AbortSignal): Promise<{ res: Response; sent: Body }> {
     let current = body;
     let attempt = 0;
     for (let adjustments = 0; ; ) {
@@ -213,11 +290,14 @@ export class OpenAiProvider implements AiProvider {
         body: JSON.stringify(current),
         signal,
       });
-      if (res.ok) return res;
-      if ((res.status === 400 || res.status === 422) && adjustments < 4) {
+      if (res.ok) return { res, sent: current };
+      if ((res.status === 400 || res.status === 422) && adjustments < 5) {
         const err = await this.errorFrom(res);
         const next = adjustForBadRequest(current, err.message);
-        if (next) { current = next; adjustments++; continue; }
+        if (next) {
+          if (current.tools && !next.tools) console.warn('[ai] the AI service rejected tools; answering without them:', redactSecrets(err.message.slice(0, 200), this.apiKey));
+          current = next; adjustments++; continue;
+        }
         throw err;
       }
       if (RETRY_STATUS.has(res.status) && attempt < this.maxRetries) {
@@ -249,6 +329,15 @@ export class OpenAiProvider implements AiProvider {
     return '';
   }
 
+  /** Tool fields are added only when the request offered tools (plain completions stay as they were). */
+  private withTools(req: CompletionRequest, sent: Body, result: CompletionResult, toolCalls: ToolCall[], finish: unknown): CompletionResult {
+    if (!req.tools?.length) return result;
+    const out: CompletionResult = { ...result, finishReason: finishReasonOf(finish, toolCalls) };
+    if (toolCalls.length) out.toolCalls = toolCalls;
+    if (!sent.tools) out.toolsUnsupported = true;
+    return out;
+  }
+
   private promptTokens(req: CompletionRequest): number {
     return estimateTokens(req.messages.map(messageText).join('\n'));
   }
@@ -256,20 +345,22 @@ export class OpenAiProvider implements AiProvider {
   async complete(req: CompletionRequest): Promise<CompletionResult> {
     const { signal, timeout } = this.signalFor(req.signal);
     try {
-      const res = await this.post('/chat/completions', this.baseBody(req), signal);
-      let data: { choices?: { message?: { content?: unknown } }[]; usage?: unknown; model?: string; error?: unknown };
+      const { res, sent } = await this.postBody('/chat/completions', this.baseBody(req), signal);
+      let data: { choices?: { message?: { content?: unknown; tool_calls?: unknown }; finish_reason?: unknown }[]; usage?: unknown; model?: string; error?: unknown };
       try {
         data = (await res.json()) as typeof data;
       } catch {
         throw new ProviderError('The AI service sent a reply that was not JSON.', 502);
       }
       if (data.error) throw new ProviderError(`The AI service reported an error: ${redactSecrets(JSON.stringify(data.error).slice(0, 300), this.apiKey)}`, 502);
-      const text = stripThinking(OpenAiProvider.contentText(data.choices?.[0]?.message?.content));
-      return {
+      const choice = data.choices?.[0];
+      const text = stripThinking(OpenAiProvider.contentText(choice?.message?.content));
+      const result: CompletionResult = {
         text,
         usage: this.usageFrom(data.usage, this.promptTokens(req), estimateTokens(text)),
         model: typeof data.model === 'string' && data.model ? data.model : this.model,
       };
+      return this.withTools(req, sent, result, toolCallsOf(sent.tools ? choice?.message?.tool_calls : undefined), choice?.finish_reason);
     } catch (err) {
       throw this.toProviderError(err, timeout, req.signal);
     }
@@ -278,9 +369,10 @@ export class OpenAiProvider implements AiProvider {
   async *stream(req: CompletionRequest): AsyncIterable<StreamChunk> {
     const { signal, timeout } = this.signalFor(req.signal);
     let res: Response;
+    let sent: Body;
     try {
       const body: Body = { ...this.baseBody(req), stream: true, stream_options: { include_usage: true } };
-      res = await this.post('/chat/completions', body, signal);
+      ({ res, sent } = await this.postBody('/chat/completions', body, signal));
     } catch (err) {
       throw this.toProviderError(err, timeout, req.signal);
     }
@@ -288,11 +380,13 @@ export class OpenAiProvider implements AiProvider {
     // Some servers ignore stream:true and answer with one JSON completion.
     const ctype = res.headers.get('content-type') ?? '';
     if (!ctype.includes('text/event-stream') && ctype.includes('application/json')) {
-      let data: { choices?: { message?: { content?: unknown } }[]; usage?: unknown; model?: string };
+      let data: { choices?: { message?: { content?: unknown; tool_calls?: unknown }; finish_reason?: unknown }[]; usage?: unknown; model?: string };
       try { data = (await res.json()) as typeof data; } catch (err) { throw this.toProviderError(err, timeout, req.signal); }
-      const text = stripThinking(OpenAiProvider.contentText(data.choices?.[0]?.message?.content));
+      const choice = data.choices?.[0];
+      const text = stripThinking(OpenAiProvider.contentText(choice?.message?.content));
       if (text) yield { type: 'delta', text };
-      yield { type: 'done', result: { text, usage: this.usageFrom(data.usage, this.promptTokens(req), estimateTokens(text)), model: data.model || this.model } };
+      const result: CompletionResult = { text, usage: this.usageFrom(data.usage, this.promptTokens(req), estimateTokens(text)), model: data.model || this.model };
+      yield { type: 'done', result: this.withTools(req, sent, result, toolCallsOf(sent.tools ? choice?.message?.tool_calls : undefined), choice?.finish_reason) };
       return;
     }
 
@@ -304,6 +398,8 @@ export class OpenAiProvider implements AiProvider {
     let usage: unknown = null;
     let model = this.model;
     let finished = false;
+    let finish: unknown = null;
+    const calls = new ToolCallAssembler();
     const think = new ThinkFilter();
     try {
       while (!finished) {
@@ -327,14 +423,18 @@ export class OpenAiProvider implements AiProvider {
           const payload = line.slice(5).trim();
           if (!payload) continue;
           if (payload === '[DONE]') { finished = true; break; }
-          let obj: { choices?: { delta?: { content?: unknown } }[]; usage?: unknown; model?: string; error?: unknown };
+          let obj: { choices?: { delta?: { content?: unknown; tool_calls?: unknown }; finish_reason?: unknown }[]; usage?: unknown; model?: string; error?: unknown };
           try { obj = JSON.parse(payload) as typeof obj; } catch { continue; }
           if (obj.error) {
             throw new ProviderError(`The AI service reported an error: ${redactSecrets(JSON.stringify(obj.error).slice(0, 300), this.apiKey)}`, 502);
           }
           if (typeof obj.model === 'string' && obj.model) model = obj.model;
           if (obj.usage) usage = obj.usage;
-          const delta = think.push(OpenAiProvider.contentText(obj.choices?.[0]?.delta?.content));
+          const choice = obj.choices?.[0];
+          if (choice?.finish_reason != null) finish = choice.finish_reason;
+          if (sent.tools) calls.push(choice?.delta?.tool_calls);
+          // The think filter sees content only; tool call fragments never reach the text.
+          const delta = think.push(OpenAiProvider.contentText(choice?.delta?.content));
           if (delta) {
             full += delta;
             yield { type: 'delta', text: delta };
@@ -347,7 +447,8 @@ export class OpenAiProvider implements AiProvider {
     } finally {
       reader.cancel().catch(() => undefined);
     }
-    yield { type: 'done', result: { text: full, usage: this.usageFrom(usage, this.promptTokens(req), estimateTokens(full)), model } };
+    const result: CompletionResult = { text: full, usage: this.usageFrom(usage, this.promptTokens(req), estimateTokens(full)), model };
+    yield { type: 'done', result: this.withTools(req, sent, result, calls.result(), finish) };
   }
 
   private async speakImpl(ttsModel: string, text: string, voice: string, speed: number, outer?: AbortSignal): Promise<{ audio: Buffer; mime: string }> {

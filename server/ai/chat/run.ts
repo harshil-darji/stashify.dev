@@ -1,6 +1,9 @@
 // OWNER: S11 side-chat. One chat turn, end to end (PLAN.md §11 S11, server algorithm):
 // context (whole note or retrieved excerpts) -> cursor paragraph -> web -> other notes ->
 // history with replayed tool results -> explicit memory -> stream -> save -> done.
+// Slice C: the stream is a tool loop (toolLoop.ts) over the writer's connected apps. A turn
+// can pause on an approval (saved with what was shown so far) and resume on the same message
+// (resumeChatTurn); memory and the ghostwriting guard run only when the turn finishes.
 import type { Ctx } from '../../lib/http';
 import type { SseWriter } from '../../lib/sse';
 import type { NoteRow } from '../../notes/access';
@@ -16,10 +19,17 @@ import { loadImageDataUrls } from '../../assets/store';
 import { getPrefs } from '../../settings/prefs';
 import type { ChatRequest } from '../../../shared/ai';
 import type { ChatMessage, Memory, Source, ToolResult, User } from '../../../shared/types';
-import { listChat, insertChatMessage } from './repo';
+import { MAX_TOOLS_OFFERED } from '../../../shared/connectors';
+import { getConnectorRuntime } from '../../connectors/index';
+import type { ChatToolBinding, ConnectorRuntime } from '../../connectors/contract';
+import { listChat, insertChatMessage, setMessageApprovalStatus, updateChatMessage } from './repo';
+import {
+  finishToolCall, parseToolArgs, savePendingTurn, takePendingTurn, type LoopState, type PendingTurn, type ToolCallRow,
+} from './approvals';
+import { callConnector, processQueue, recordCallResult, runRounds, type CallInfo, type LoopEnv, type LoopOutcome } from './toolLoop';
 import { contentTerms, noteContext, terms } from './retrieval';
 import {
-  CHAT_RULES, GHOSTWRITE_FALLBACK, GHOSTWRITE_REMINDER, HISTORY_MESSAGES, looksGhostwritten, buildChatUserMessage, citedNumbers, formatHistory, formatNow,
+  CHAT_RULES, CONNECTOR_RULES, GHOSTWRITE_FALLBACK, GHOSTWRITE_REMINDER, HISTORY_MESSAGES, looksGhostwritten, buildChatUserMessage, citedNumbers, formatHistory, formatNow,
   hasMemoryIntent, isGhostwriteRequest, memoryFromMarker, memoryFromUserText, safeStreamLength, stripMemoryMarker,
 } from './prompt';
 
@@ -177,70 +187,207 @@ export async function runChatTurn(ctx: Ctx, sse: SseWriter, input: ChatTurnInput
   }
   const messages: ChatMsg[] = [{ role: 'system', content: system }, { role: 'user', content }];
 
-  // 9. Stream.
-  let body = '';
-  let shown = 0;
-  let usage = { inputTokens: 0, outputTokens: 0 };
+  // 9. Stream, with the writer's connected apps as tools (never for a ghostwriting request).
+  const runtime = getConnectorRuntime();
+  const bindings = await offeredTools(ctx, runtime, provider, user.id, ghost, sse.signal);
+  if (bindings.length) messages[0] = { role: 'system', content: `${system}\n\n${CONNECTOR_RULES}` };
+  const state: LoopState = {
+    messages, queue: [], round: 0, body: '', shown: 0, toolResults: tools, sources: newSources,
+    sourceOffset: sourceOffset(earlier), approvals: [], usage: { inputTokens: 0, outputTokens: 0 },
+  };
+  const env: LoopEnv = { ctx, sse, userId: user.id, noteId: note.id, messageId: aiMessageId, provider, runtime, bindings, ghost };
+  const meta: TurnMeta = { user, noteId: note.id, messageId: aiMessageId, userMessageId: input.userMessage.id, userText: req.text, webOn, ghost, isNew: true, earlier };
+
+  let outcome: LoopOutcome;
   try {
-    for await (const ch of provider.stream({ messages, json: false, maxTokens: 1400, temperature: 0.5, signal: sse.signal })) {
-      if (sse.closed) break;
-      if (ch.type === 'delta') {
-        body = (body + ch.text).replace(/^\s+/, '');
-        // A ghostwriting request is checked whole before anything is shown (see the guard below).
-        if (ghost) continue;
-        const safe = safeStreamLength(body);
-        if (safe > shown) {
-          sse.send({ type: 'delta', text: body.slice(shown, safe) });
-          shown = safe;
-        }
-      } else {
-        usage = ch.result.usage;
-      }
-    }
+    outcome = await runRounds(env, state);
   } catch (e) {
-    recordUsage(ctx, user.id, { task: 'chat', counted: false, web: webOn, ...usage });
-    if (!sse.closed) {
-      const message = e instanceof ProviderError ? 'The model had trouble answering. Try again in a moment.' : 'Something went wrong while answering.';
-      sse.send({ type: 'error', error: { error: 'model_error', message } });
-    }
+    return turnFailed(ctx, sse, meta, state, e);
+  }
+  return settleTurn(ctx, sse, meta, state, outcome);
+}
+
+/** Who and what a turn is for (the parts that don't change while it runs). */
+interface TurnMeta {
+  user: User;
+  noteId: string;
+  messageId: string;
+  userMessageId: string;
+  userText: string;
+  webOn: boolean;
+  ghost: boolean;
+  /** true: the AI message is inserted; false: a resumed turn rewrites it in place. */
+  isNew: boolean;
+  /** Earlier messages, for sources the reply still cites. */
+  earlier: ChatMessage[];
+}
+
+/** Tools from the writer's connected apps, or [] when the model can't use them or the turn mustn't. */
+async function offeredTools(ctx: Ctx, runtime: ConnectorRuntime, provider: AiProvider, userId: string, ghost: boolean, signal: AbortSignal): Promise<ChatToolBinding[]> {
+  if (!provider.tools || ghost) return [];
+  try {
+    return (await runtime.toolsForUser(ctx, userId, { signal })).slice(0, MAX_TOOLS_OFFERED);
+  } catch (e) {
+    console.error('[chat] could not list app tools:', e instanceof Error ? e.message : e);
+    return [];
+  }
+}
+
+const zeroUsage = () => ({ inputTokens: 0, outputTokens: 0 });
+
+/** Writes what the client has so far (shown text, results, approvals) to the AI message. */
+function saveProgress(ctx: Ctx, meta: TurnMeta, state: LoopState): ChatMessage | null {
+  const text = state.body.slice(0, state.shown);
+  const parts = { text, sources: state.sources, toolResults: state.toolResults, approvals: state.approvals };
+  return meta.isNew
+    ? insertChatMessage(ctx, meta.user.id, { id: meta.messageId, noteId: meta.noteId, author: 'ai', ...parts })
+    : updateChatMessage(ctx, meta.user.id, meta.noteId, meta.messageId, parts);
+}
+
+function turnFailed(ctx: Ctx, sse: SseWriter, meta: TurnMeta, state: LoopState, e: unknown): null {
+  if (!(e instanceof ProviderError)) console.error('[chat]', e instanceof Error ? e.message : e);
+  recordUsage(ctx, meta.user.id, { task: 'chat', counted: false, web: meta.webOn, ...state.usage });
+  // A resumed turn keeps its message: record how the decided calls ended.
+  if (!meta.isNew) saveProgress(ctx, meta, state);
+  if (!sse.closed) {
+    const message = e instanceof ProviderError ? 'The model had trouble answering. Try again in a moment.' : 'Something went wrong while answering.';
+    sse.send({ type: 'error', error: { error: 'model_error', message } });
+  }
+  return null;
+}
+
+async function settleTurn(ctx: Ctx, sse: SseWriter, meta: TurnMeta, state: LoopState, outcome: LoopOutcome): Promise<ChatMessage | null> {
+  if (outcome.kind === 'closed' || sse.closed) {
+    recordUsage(ctx, meta.user.id, { task: 'chat', counted: false, web: meta.webOn, ...state.usage });
+    if (!meta.isNew) saveProgress(ctx, meta, state);
     return null;
   }
-  if (sse.closed) {
-    recordUsage(ctx, user.id, { task: 'chat', counted: false, web: webOn, ...usage });
+  if (outcome.kind === 'paused') return pauseTurn(ctx, sse, meta, state, outcome.callId, outcome.toolCallId);
+  return finishTurn(ctx, sse, meta, state);
+}
+
+/**
+ * The turn waits for the writer. The memory and ghostwriting guards run only when it finishes;
+ * for now the message keeps the text shown so far, its results and the pending approval.
+ */
+function pauseTurn(ctx: Ctx, sse: SseWriter, meta: TurnMeta, state: LoopState, callId: string, toolCallId: string): ChatMessage | null {
+  recordUsage(ctx, meta.user.id, { task: 'chat', counted: meta.isNew, web: meta.webOn, ...state.usage });
+  state.usage = zeroUsage();
+  const message = saveProgress(ctx, meta, state);
+  if (!message) {
+    sse.send({ type: 'error', error: { error: 'not_found', message: 'That conversation is gone.' } });
     return null;
   }
+  const turn: PendingTurn = {
+    ...state, v: 1, noteId: meta.noteId, messageId: meta.messageId, userMessageId: meta.userMessageId, userText: meta.userText,
+    pausedCallId: callId, pausedToolCallId: toolCallId, webOn: meta.webOn,
+  };
+  savePendingTurn(ctx, meta.user.id, turn);
+  sse.send({ type: 'done', message });
+  return message;
+}
+
+/** Memory, the ghostwriting guard, cited sources, then save and `done`. */
+function finishTurn(ctx: Ctx, sse: SseWriter, meta: TurnMeta, state: LoopState): ChatMessage | null {
+  const { user } = meta;
+  const at = ctx.now();
+  const body = state.body;
 
   // 7. Memory: only on an explicit request; the marker is stripped either way.
   let saved: Memory | null = null;
-  if (hasMemoryIntent(req.text)) {
-    const fact = memoryFromMarker(body) ?? memoryFromUserText(req.text);
+  if (hasMemoryIntent(meta.userText)) {
+    const memories = listMemories(ctx, user.id);
+    const fact = memoryFromMarker(body) ?? memoryFromUserText(meta.userText);
     if (fact && !memories.some((m) => sameText(m.text, fact))) {
       saved = addMemory(ctx, user.id, fact, 'chat');
-      tools.push({ tool: 'memory_write', input: req.text.slice(0, 500), output: `Saved to About you: ${saved.text}`, at });
+      state.toolResults.push({ tool: 'memory_write', input: meta.userText.slice(0, 500), output: `Saved to About you: ${saved.text}`, at });
     }
   }
   let finalText = stripMemoryMarker(body);
   if (!finalText) finalText = saved ? 'Saved that to About you.' : 'I don\'t have anything useful to add to that.';
   // Guard (weakness 7): if the model wrote the piece anyway, the writer gets help, not an essay.
-  if (ghost && looksGhostwritten(finalText)) finalText = GHOSTWRITE_FALLBACK;
-  const shownText = body.slice(0, shown);
-  if (finalText.startsWith(shownText) && finalText.length > shown) sse.send({ type: 'delta', text: finalText.slice(shown) });
+  if (meta.ghost && looksGhostwritten(finalText)) finalText = GHOSTWRITE_FALLBACK;
+  const shownText = body.slice(0, state.shown);
+  if (finalText.startsWith(shownText) && finalText.length > state.shown) sse.send({ type: 'delta', text: finalText.slice(state.shown) });
   if (saved) sse.send({ type: 'memory', memory: saved });
 
   // Sources: this turn's results, plus earlier ones the reply still cites (kept in history).
   const cited = citedNumbers(finalText);
-  const sources = [...newSources];
-  for (const m of [...earlier].reverse()) {
+  const sources = [...state.sources];
+  for (const m of [...meta.earlier].reverse()) {
     for (const s of m.sources) {
       if (cited.has(s.n) && !sources.some((x) => x.n === s.n)) sources.push(s);
     }
   }
   sources.sort((a, b) => a.n - b.n);
 
-  const aiMessage = insertChatMessage(ctx, user.id, {
-    id: aiMessageId, noteId: note.id, author: 'ai', text: finalText, sources, toolResults: tools,
-  });
-  recordUsage(ctx, user.id, { task: 'chat', counted: true, web: webOn, ...usage });
+  const parts = { text: finalText, sources, toolResults: state.toolResults, approvals: state.approvals };
+  const aiMessage = meta.isNew
+    ? insertChatMessage(ctx, user.id, { id: meta.messageId, noteId: meta.noteId, author: 'ai', ...parts })
+    : updateChatMessage(ctx, user.id, meta.noteId, meta.messageId, parts);
+  recordUsage(ctx, user.id, { task: 'chat', counted: meta.isNew, web: meta.webOn, ...state.usage });
+  if (!aiMessage) {
+    sse.send({ type: 'error', error: { error: 'not_found', message: 'That conversation is gone.' } });
+    return null;
+  }
   sse.send({ type: 'done', message: aiMessage });
   return aiMessage;
+}
+
+export interface ResumeInput {
+  user: User;
+  noteId: string;
+  provider: AiProvider;
+  /** The call the writer just decided (status 'approved' or 'denied'). */
+  call: ToolCallRow;
+}
+
+/**
+ * Carries on a paused turn after the writer decided, on the same AI message. Approving runs the
+ * stored arguments (never the client's); declining tells the model so. Then the rest of the
+ * round's calls, then more rounds, which may pause again. Never throws once the stream is open.
+ */
+export async function resumeChatTurn(ctx: Ctx, sse: SseWriter, input: ResumeInput): Promise<ChatMessage | null> {
+  const { user, call, provider } = input;
+  const turn = takePendingTurn(ctx, user.id, call.message_id);
+  if (!turn || turn.pausedCallId !== call.id || turn.noteId !== input.noteId) {
+    // Nothing to carry on (superseded, cleared, or past its time): the call never runs.
+    ctx.db.prepare("UPDATE chat_tool_calls SET status = 'expired' WHERE id = ? AND status IN ('approved','denied')").run(call.id);
+    setMessageApprovalStatus(ctx, user.id, call.message_id, new Set([call.id]), 'expired');
+    sse.send({ type: 'error', error: { error: 'not_found', message: 'That request expired. Ask again if you still want it.' } });
+    return null;
+  }
+
+  const runtime = getConnectorRuntime();
+  const bindings = await offeredTools(ctx, runtime, provider, user.id, false, sse.signal);
+  const env: LoopEnv = { ctx, sse, userId: user.id, noteId: turn.noteId, messageId: turn.messageId, provider, runtime, bindings, ghost: false };
+  const all = listChat(ctx, user.id, turn.noteId);
+  const at = all.findIndex((m) => m.id === turn.userMessageId);
+  const meta: TurnMeta = {
+    user, noteId: turn.noteId, messageId: turn.messageId, userMessageId: turn.userMessageId, userText: turn.userText,
+    webOn: turn.webOn, ghost: false, isNew: false, earlier: at === -1 ? [] : all.slice(Math.max(0, at - HISTORY_MESSAGES), at),
+  };
+  const state: LoopState = turn;
+  const approval = state.approvals.find((a) => a.callId === call.id);
+  const info: CallInfo = {
+    callId: call.id, connectionId: call.connection_id, connectorId: call.connector_id,
+    connectorName: approval?.connectorName ?? call.connector_id, toolName: call.tool_name, effect: call.effect,
+    reviewed: !!call.reviewed, argsJson: call.args_json,
+  };
+
+  let outcome: LoopOutcome;
+  try {
+    if (call.status === 'approved') {
+      const args = parseToolArgs(call.args_json) ?? {};
+      const result = await callConnector(env, { connectionId: call.connection_id, toolName: call.tool_name }, args);
+      finishToolCall(ctx, call.id, result.ok ? 'done' : 'error', result.text ?? '');
+      recordCallResult(env, state, info, turn.pausedToolCallId, { kind: 'ran', result });
+    } else {
+      recordCallResult(env, state, info, turn.pausedToolCallId, { kind: 'denied' });
+    }
+    outcome = (await processQueue(env, state)) ?? (await runRounds(env, state));
+  } catch (e) {
+    return turnFailed(ctx, sse, meta, state, e);
+  }
+  return settleTurn(ctx, sse, meta, state, outcome);
 }
