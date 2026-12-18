@@ -6,6 +6,7 @@
 //      so the mock can read the same prompts a real model receives.
 
 import type { ID, Source, Thought, ThoughtKind, ChatMessage, ToolResult, UsageInfo, Memory } from './types';
+import type { ToolApproval } from './connectors';
 
 // ============ 1. client <-> server ============
 
@@ -129,6 +130,7 @@ export type AiStreamEvent =
   | { type: 'tool'; result: ToolResult }
   | { type: 'sources'; sources: Source[] }
   | { type: 'memory'; memory: Memory }
+  | { type: 'approval'; approval: ToolApproval }
   | { type: 'done'; response?: AiResponse; message?: ChatMessage }
   | { type: 'error'; error: AiErrorBody };
 

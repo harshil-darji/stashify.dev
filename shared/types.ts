@@ -1,6 +1,8 @@
 // OWNER: planner contract. Frozen: builders may ADD optional fields only, and must
 // tell the coordinator in their final report when they do.
 
+import type { ToolEffect, ToolApproval } from './connectors';   // type-only; a cycle is fine
+
 export type ID = string;
 /** Unix epoch milliseconds. */
 export type Millis = number;
@@ -149,7 +151,7 @@ export interface Thought {
 }
 
 // ---------- side chat ----------
-export type ToolName = 'web_search' | 'note_excerpts' | 'workspace_search' | 'memory_write';
+export type ToolName = 'web_search' | 'note_excerpts' | 'workspace_search' | 'memory_write' | 'connector';
 
 /** A tool/search step kept in chat history so later turns still "know" it (weakness 6). */
 export interface ToolResult {
@@ -158,6 +160,12 @@ export interface ToolResult {
   /** Exactly what the model was shown (text), so it can be replayed into later prompts. */
   output: string;
   at: Millis;
+  /** tool === 'connector' only. */
+  connector?: {
+    connectorId: string; connectionId: ID; name: string; toolName: string;
+    effect: ToolEffect; reviewed: boolean; callId: ID;
+    status: 'ok' | 'error' | 'denied' | 'expired';
+  };
 }
 
 export interface ChatMessage {
@@ -169,6 +177,8 @@ export interface ChatMessage {
   sources: Source[];
   toolResults: ToolResult[];
   createdAt: Millis;
+  /** Omitted when empty (keeps existing toEqual tests green). */
+  approvals?: ToolApproval[];
 }
 
 // ---------- personas ----------
