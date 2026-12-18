@@ -1,8 +1,10 @@
-// The owner's own command-line AI tools as an AiProvider. See provider.ts.
-export { CliProvider, sanitizeDetail, DEFAULT_CLI_TIMEOUT_MS, type CliProviderOptions } from './provider';
-export { ENGINE_SPECS, GROK_MAX_PROMPT_BYTES, looksLikeAuthError, lastJsonObject } from './engines';
+// The owner's own command-line AI tools as an AiProvider, run through the harness adapters
+// vendored from Plush (server/ai/harness). See provider.ts.
+export { CliProvider, createCliProvider, sanitizeDetail, DEFAULT_CLI_TIMEOUT_MS, CLI_MAX_OUTPUT_BYTES, type CliProviderOptions, type CliProviderSetup } from './provider';
+export {
+  CLI_ADAPTER_IDS, binEnvName, binsFromEnv, acpEnvFrom, cliEnv, cliEntries, cliEntry, knownCliEngine, cliEngineIds, looksLikeAuthError, type CliSetup,
+} from './engines';
 export { scrubEnv, isStashifySecret } from './env';
 export { RunLimiter, cliLimiter } from './limiter';
 export { flattenMessages, CLI_JSON_LINE, CLI_IMAGE_PLACEHOLDER } from './prompt';
-export { detectCli, detectAll, cleanVersion, VERSION_TIMEOUT_MS } from './detect';
-export { runCli, CliRunError, CLI_MAX_OUTPUT_BYTES } from './run';
+export { detectEngines, type DetectedEngine } from './detect';

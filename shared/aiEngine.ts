@@ -5,53 +5,74 @@
 
 import { APP_NAME } from './brand';
 
-export const CLI_ENGINES = ['claude_cli', 'codex_cli', 'grok_cli'] as const;
-export type CliEngine = (typeof CLI_ENGINES)[number];
+/**
+ * A command-line engine: "cli:" and the id of one of the server's harness adapters, e.g.
+ * "cli:claude", "cli:codex", "cli:grok", "cli:gemini". The server keeps the list
+ * (server/ai/harness), so adding a tool there adds it here with no contract change.
+ */
+export type CliEngine = `cli:${string}`;
+export type AiEngine = 'server' | 'own_key' | CliEngine;
 
-export const AI_ENGINES = ['server', 'own_key', ...CLI_ENGINES] as const;
-export type AiEngine = (typeof AI_ENGINES)[number];
+export const CLI_ENGINE_PREFIX = 'cli:';
+const CLI_ENGINE_RE = /^cli:[a-z][a-z0-9-]{0,31}$/;
 
 export function isCliEngine(v: unknown): v is CliEngine {
-  return typeof v === 'string' && (CLI_ENGINES as readonly string[]).includes(v);
+  return typeof v === 'string' && CLI_ENGINE_RE.test(v);
 }
 
-/** Plain-text names of the tools (no logos, not part of our own branding). */
-export const CLI_ENGINE_LABELS: Record<CliEngine, string> = {
-  claude_cli: 'Claude Code',
-  codex_cli: 'Codex',
-  grok_cli: 'Grok CLI',
+export function cliEngineId(adapterId: string): CliEngine {
+  return `${CLI_ENGINE_PREFIX}${adapterId}`;
+}
+
+export function adapterIdOf(engine: CliEngine): string {
+  return engine.slice(CLI_ENGINE_PREFIX.length);
+}
+
+/** Ids saved before the engine list came from the adapters; still read and accepted. */
+export const LEGACY_CLI_ENGINES: Readonly<Record<string, CliEngine>> = {
+  claude_cli: 'cli:claude',
+  codex_cli: 'cli:codex',
+  grok_cli: 'cli:grok',
 };
 
-/** The command each tool is usually installed as. */
-export const CLI_ENGINE_COMMANDS: Record<CliEngine, string> = {
-  claude_cli: 'claude',
-  codex_cli: 'codex',
-  grok_cli: 'grok',
-};
-
-/** How the owner signs in, in a terminal on the server (we never run these for them). */
-export const CLI_SIGN_IN_STEPS: Record<CliEngine, string> = {
-  claude_cli: 'Run claude in a terminal on the server, then type /login.',
-  codex_cli: 'Run codex login in a terminal on the server.',
-  grok_cli: 'Run grok login in a terminal on the server.',
-};
+/** A saved or sent engine id in today's form (legacy ids mapped), or null when it is none. */
+export function normalizeEngine(v: unknown): AiEngine | null {
+  if (v === 'server' || v === 'own_key') return v;
+  if (typeof v !== 'string') return null;
+  const legacy = LEGACY_CLI_ENGINES[v];
+  if (legacy) return legacy;
+  return isCliEngine(v) ? v : null;
+}
 
 export const AI_ENGINE_EXPLAINER =
   `Uses your own subscription through the official command-line tool on this server. ${APP_NAME} never sees your sign-in. Only you can use it.`;
 
 export const AI_ENGINE_MODEL_MAX = 120;
 
+export interface CliEngineModel {
+  id: string;
+  label: string;
+}
+
 export interface CliEngineInfo {
   id: CliEngine;
+  /** Plain-text name of the tool (no logos, not part of our own branding). */
   label: string;
-  /** The command looked for (CLAUDE_BIN / CODEX_BIN / GROK_BIN, else the default name). */
+  /** The command looked for (CLAUDE_BIN, GEMINI_BIN and so on, else its usual name). */
   command: string;
   installed: boolean;
-  /** First line of `--version`, trimmed; null when not installed or unreadable. */
+  /** The tool's version, when it reports one; null when not installed or unreadable. */
   version: string | null;
+  /** What the tool says about its own sign-in: true, false, or null when it can't tell. */
+  signedIn: boolean | null;
+  /** A short, safe reason the tool can't be used right now, or null. */
+  problem: string | null;
+  /** How the owner signs in, in a terminal on the server (we never run this for them). */
   signIn: string;
   /** Saved model name for this engine; null = the tool's own default. */
   model: string | null;
+  /** Models the tool lists, when it lists them. */
+  models: CliEngineModel[];
 }
 
 export interface AiEngineState {
@@ -65,7 +86,7 @@ export interface AiEngineState {
 
 export interface AiEnginePatch {
   engine?: AiEngine;
-  /** Model name per CLI engine; null or '' clears it. */
+  /** Model name per CLI engine (keyed by engine id); null or '' clears it. */
   models?: Partial<Record<CliEngine, string | null>>;
 }
 

@@ -1,19 +1,28 @@
-// The command-line AI provider against a fake CLI (tests/fixtures/fake-ai-cli.mjs): argument
-// lists, stdin vs argument prompts, the -o file, JSON and plain parsing, size refusal, timeout,
-// abort, output cap, environment scrubbing, sign-in errors and the concurrency limit.
+// The command-line AI provider, run through the harness adapters against Plush's fake CLI
+// (tests/harness/fake-cli.mjs): one text-only turn per call with tools and MCP off, the prompt
+// and JSON line, streaming, a fresh empty working directory, environment scrubbing, sign-in and
+// other errors, a missing tool, a tool attempt, timeout and abort (the whole process group),
+// the output cap, the concurrency limit and detection.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  CliProvider, RunLimiter, ENGINE_SPECS, GROK_MAX_PROMPT_BYTES, CLI_JSON_LINE, CLI_IMAGE_PLACEHOLDER,
-  flattenMessages, lastJsonObject, looksLikeAuthError, sanitizeDetail, scrubEnv, isStashifySecret, detectCli, cleanVersion,
+  CLI_ADAPTER_IDS, CLI_IMAGE_PLACEHOLDER, CLI_JSON_LINE, CliProvider, RunLimiter, binEnvName, binsFromEnv, acpEnvFrom,
+  cliEngineIds, createCliProvider, detectEngines, flattenMessages, isStashifySecret, knownCliEngine, looksLikeAuthError,
+  sanitizeDetail, scrubEnv, type CliProviderSetup,
 } from '../../server/ai/provider/cli';
 import { ProviderError, type CompletionRequest } from '../../server/ai/provider/types';
 import { parseModelJson } from '../../server/ai/provider/json';
-import type { CliEngine } from '../../shared/aiEngine';
+import { normalizeEngine, type CliEngine } from '../../shared/aiEngine';
 
-const FAKE = resolve(__dirname, '../fixtures/fake-ai-cli.mjs');
+const FAKE = resolve(__dirname, '../harness/fake-cli.mjs');
+const FIXTURES = resolve(__dirname, '../harness/fixtures');
+
+/** Every tool points at a path that doesn't exist, unless a test says otherwise. */
+function missingBins(dir: string): Record<string, string> {
+  return Object.fromEntries(CLI_ADAPTER_IDS.filter((id) => id !== 'acp').map((id) => [id, join(dir, `no-such-${id}`)]));
+}
 
 let dir: string;
 let logFile: string;
@@ -23,17 +32,18 @@ beforeEach(() => {
 });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
-interface LogLine { tool: string; argv: string[]; cwd: string; cwdEntries: string[]; stdin: string; secrets: string[]; pid: number; started: number; ended: number; childPid?: number }
+interface LogLine { tool: string; argv: string[]; cwd: string; cwdEntries: string[]; prompt: string; secrets: string[]; pid: number; started: number; ended: number; childPid?: number }
 const logs = (): LogLine[] => (existsSync(logFile) ? readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as LogLine) : []);
 
-function provider(engine: CliEngine, env: Record<string, string> = {}, extra: Partial<ConstructorParameters<typeof CliProvider>[0]> = {}): CliProvider {
-  return new CliProvider({
-    engine,
-    bin: FAKE,
+function provider(engine: CliEngine, env: Record<string, string> = {}, extra: CliProviderSetup = {}): CliProvider {
+  const p = createCliProvider(engine, {
+    bins: { ...missingBins(dir), claude: FAKE, codex: FAKE, grok: FAKE, gemini: FAKE, pi: FAKE },
     limiter: new RunLimiter(2),
-    env: { ...process.env, FAKE_CLI_LOG: logFile, ...env },
+    env: { ...process.env, FAKE_CLI_LOG: logFile, FAKE_CLI_REPLY: 'fine', ...env },
     ...extra,
   });
+  if (!p) throw new Error(`no provider for ${engine}`);
+  return p;
 }
 
 const ask = (text: string, json = false): CompletionRequest => ({ messages: [{ role: 'user', content: text }], json });
@@ -48,28 +58,26 @@ async function failure(p: Promise<unknown>): Promise<ProviderError> {
   throw new Error('expected a failure');
 }
 
-describe('argument lists', () => {
-  const input = { model: null, prompt: 'PROMPT', cwd: '/tmp/x', outFile: '/tmp/x/answer.txt' };
-
-  it('claude: print mode, JSON output, no tools, prompt on stdin', () => {
-    expect(ENGINE_SPECS.claude_cli.args(input)).toEqual(['-p', '--output-format', 'json', '--tools', '', '--no-session-persistence']);
-    expect(ENGINE_SPECS.claude_cli.args({ ...input, model: 'sonnet' }).slice(-2)).toEqual(['--model', 'sonnet']);
-    expect(ENGINE_SPECS.claude_cli.promptVia).toBe('stdin');
+describe('engines', () => {
+  it('lists every harness adapter under a cli: id, and maps the ids saved before', () => {
+    expect(cliEngineIds()).toEqual(CLI_ADAPTER_IDS.map((id) => `cli:${id}`));
+    expect(cliEngineIds().slice(0, 3)).toEqual(['cli:claude', 'cli:codex', 'cli:grok']);
+    expect(knownCliEngine('cli:gemini')).toBe(true);
+    expect(knownCliEngine('cli:nope')).toBe(false);
+    expect(knownCliEngine('claude_cli')).toBe(false);
+    expect(normalizeEngine('claude_cli')).toBe('cli:claude');
+    expect(normalizeEngine('codex_cli')).toBe('cli:codex');
+    expect(normalizeEngine('grok_cli')).toBe('cli:grok');
+    expect(normalizeEngine('server')).toBe('server');
+    expect(normalizeEngine('cli:Bad Id')).toBeNull();
+    expect(createCliProvider('cli:nope')).toBeNull();
   });
 
-  it('codex: exec, read-only sandbox, shell tools off, -o file, prompt from stdin', () => {
-    expect(ENGINE_SPECS.codex_cli.args(input)).toEqual([
-      'exec', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'read-only',
-      '-c', 'features.shell_tool=false', '-c', 'features.unified_exec=false', '-o', '/tmp/x/answer.txt', '-',
-    ]);
-    expect(ENGINE_SPECS.codex_cli.args({ ...input, model: 'gpt-5' })).toEqual(expect.arrayContaining(['-m', 'gpt-5']));
-    expect(ENGINE_SPECS.codex_cli.args({ ...input, model: 'gpt-5' }).at(-1)).toBe('-');
-  });
-
-  it('grok: prompt as an argument, JSON output, no tools, its own cwd', () => {
-    expect(ENGINE_SPECS.grok_cli.args(input)).toEqual(['--no-auto-update', '-p', 'PROMPT', '--output-format', 'json', '--tools', '', '--cwd', '/tmp/x']);
-    expect(ENGINE_SPECS.grok_cli.args({ ...input, model: 'grok-4' }).slice(-2)).toEqual(['-m', 'grok-4']);
-    expect(ENGINE_SPECS.grok_cli.promptVia).toBe('arg');
+  it('reads a command override per tool and the custom ACP agent from the environment', () => {
+    expect(binEnvName('claude')).toBe('CLAUDE_BIN');
+    expect(binEnvName('gemini')).toBe('GEMINI_BIN');
+    expect(binsFromEnv({ CLAUDE_BIN: '/opt/claude', GEMINI_BIN: ' gem ', OTHER_BIN: 'x', ACP_BIN: 'y' })).toEqual({ claude: '/opt/claude', gemini: 'gem' });
+    expect(acpEnvFrom({ ACP_COMMAND: 'agent', ACP_ARGS: '["acp"]', HOME: '/h' })).toEqual({ ACP_COMMAND: 'agent', ACP_ARGS: '["acp"]' });
   });
 });
 
@@ -93,30 +101,7 @@ describe('prompt flattening', () => {
   });
 });
 
-describe('parsing', () => {
-  it('reads the last JSON object of stdout', () => {
-    expect(lastJsonObject('noise\n{"a":1}\n{"b":2}\n')).toEqual({ b: 2 });
-    expect(lastJsonObject('{"a":\n 1}')).toEqual({ a: 1 });
-    expect(lastJsonObject('plain text')).toBeNull();
-  });
-
-  it('grok: looks through result/text/content/message, falls back to plain stdout', () => {
-    const g = ENGINE_SPECS.grok_cli;
-    expect(g.parse('{"result":"r"}', null).text).toBe('r');
-    expect(g.parse('{"message":{"content":"m"}}', null).text).toBe('m');
-    expect(g.parse('{"content":[{"text":"a"},{"text":"b"}]}', null).text).toBe('ab');
-    expect(g.parse('just words\n', null).text).toBe('just words');
-    expect(g.parse('{"sessionId":"x"}', null).text).toBe('{"sessionId":"x"}');
-    expect(g.parse('{"error":{"message":"bad"}}', null).error).toBe('bad');
-  });
-
-  it('claude: result text, usage with cache tokens, and is_error', () => {
-    const c = ENGINE_SPECS.claude_cli;
-    const ok = c.parse('{"result":"hi","usage":{"input_tokens":3,"cache_read_input_tokens":2,"output_tokens":1}}', null);
-    expect(ok).toEqual({ text: 'hi', usage: { inputTokens: 5, outputTokens: 1 }, model: undefined });
-    expect(c.parse('{"is_error":true,"result":"nope"}', null).error).toBe('nope');
-  });
-
+describe('messages', () => {
   it('spots sign-in errors', () => {
     for (const s of ['Not logged in · Please run /login', 'Error: not signed in', '401 Unauthorized', 'Please run `codex login`', 'Your token has expired']) {
       expect(looksLikeAuthError(s), s).toBe(true);
@@ -135,123 +120,156 @@ describe('parsing', () => {
 
 describe('environment', () => {
   it('drops Stashify secrets and keeps the rest', () => {
-    const out = scrubEnv({ HOME: '/h', PATH: '/bin', SEALING_KEY: 'k', SESSION_SECRET: 's', OWNER_SETUP_TOKEN: 't', OPENAI_API_KEY: 'o', GOOGLE_CLIENT_SECRET: 'g', SMTP_PASS: 'p', BRAVE_API_KEY: 'b', XAI_API_KEY: 'x' });
+    const out = scrubEnv({ HOME: '/h', PATH: '/bin', SEALING_KEY: 'k', SESSION_SECRET: 's', OWNER_SETUP_TOKEN: 't', OPENAI_API_KEY: 'o', OPENAI_BASE_URL: 'u', GOOGLE_CLIENT_SECRET: 'g', SMTP_PASS: 'p', BRAVE_API_KEY: 'b', XAI_API_KEY: 'x' });
     expect(out).toEqual({ HOME: '/h', PATH: '/bin', XAI_API_KEY: 'x' });
     expect(isStashifySecret('smtp_user')).toBe(true);
   });
 
-  it('the tool never sees them', async () => {
-    const p = provider('claude_cli', { SEALING_KEY: 'k', SESSION_SECRET: 's', OWNER_SETUP_TOKEN: 't', OPENAI_API_KEY: 'o', GOOGLE_CLIENT_SECRET: 'g', GOOGLE_CLIENT_ID: 'i', SMTP_PASS: 'p', SMTP_USER: 'u', BRAVE_API_KEY: 'b' });
-    await p.complete(ask('hi'));
-    expect(logs()[0].secrets).toEqual([]);
+  it('no tool ever sees them, whichever protocol it speaks', async () => {
+    const secrets = { SEALING_KEY: 'k', SESSION_SECRET: 's', OWNER_SETUP_TOKEN: 't', OPENAI_API_KEY: 'o', OPENAI_BASE_URL: 'u', GOOGLE_CLIENT_SECRET: 'g', GOOGLE_CLIENT_ID: 'i', SMTP_PASS: 'p', SMTP_USER: 'u', BRAVE_API_KEY: 'b' };
+    for (const engine of ['cli:claude', 'cli:codex', 'cli:grok', 'cli:gemini', 'cli:pi'] as const) {
+      await provider(engine, secrets).complete(ask('hi'));
+    }
+    expect(logs().map((l) => l.tool)).toEqual(['claude', 'codex', 'grok', 'acp', 'pi']);
+    for (const l of logs()) expect(l.secrets, l.tool).toEqual([]);
   });
 });
 
 describe('running each engine', () => {
-  it('claude: prompt on stdin, JSON result and usage, fresh empty cwd removed afterwards', async () => {
-    const r = await provider('claude_cli').complete(ask('Reply with OK', true));
+  it('claude: one text-only turn, tools and MCP off, nothing saved, in a fresh empty cwd removed afterwards', async () => {
+    const r = await provider('cli:claude').complete(ask('Reply with OK', true));
     expect(r.text).toBe('OK');
-    expect(r.usage).toEqual({ inputTokens: 15, outputTokens: 3 });
-    expect(r.model).toBe('fake-model-1');
+    expect(r.model).toBe('Claude Code');
+    expect(r.usage.inputTokens).toBeGreaterThan(0);
     const [l] = logs();
     expect(l.tool).toBe('claude');
-    expect(l.stdin).toBe(`Reply with OK\n\n${CLI_JSON_LINE}`);
+    expect(l.prompt).toBe(`Reply with OK\n\n${CLI_JSON_LINE}`);
+    const argv = l.argv.join(' ');
+    expect(l.argv[l.argv.indexOf('--tools') + 1]).toBe('');
+    expect(argv).toContain('--strict-mcp-config');
+    expect(argv).toContain('--no-session-persistence');
+    expect(argv).not.toContain('--append-system-prompt');
     expect(l.cwdEntries).toEqual([]);
     expect(l.cwd).toContain('stashify-cli-');
     expect(existsSync(l.cwd)).toBe(false);
   });
 
   it('passes the model', async () => {
-    await provider('claude_cli', {}, { model: 'sonnet' }).complete(ask('hi'));
-    expect(logs()[0].argv.slice(-2)).toEqual(['--model', 'sonnet']);
+    const p = provider('cli:claude', {}, { model: 'sonnet' });
+    expect(p.model).toBe('sonnet');
+    await p.complete(ask('hi'));
+    const [l] = logs();
+    expect(l.argv[l.argv.indexOf('--model') + 1]).toBe('sonnet');
   });
 
-  it('codex: reads the final message from the -o file', async () => {
-    const r = await provider('codex_cli', { FAKE_CLI_REPLY: 'from the file' }).complete(ask('hi'));
-    expect(r.text).toBe('from the file');
+  it('codex: app-server, shell tools off', async () => {
+    const r = await provider('cli:codex', { FAKE_CLI_REPLY: 'from codex' }).complete(ask('hi'));
+    expect(r.text).toBe('from codex');
     const [l] = logs();
     expect(l.tool).toBe('codex');
-    expect(l.stdin).toBe('hi');
-    expect(l.argv[l.argv.indexOf('-o') + 1].startsWith(l.cwd)).toBe(true);
+    expect(l.prompt).toBe('hi');
+    expect(l.argv.join(' ')).toContain('features.shell_tool=false');
   });
 
-  it('grok: prompt as an argument, stdin empty, JSON or plain output', async () => {
-    const r = await provider('grok_cli', { FAKE_CLI_REPLY: 'G' }).complete(ask('Hello grok'));
+  it('grok: ACP over stdin with tools off, so a long prompt is fine', async () => {
+    const long = 'a'.repeat(200 * 1024);
+    const r = await provider('cli:grok', { FAKE_CLI_REPLY: 'G' }).complete(ask(long));
     expect(r.text).toBe('G');
-    expect(r.usage).toEqual({ inputTokens: 11, outputTokens: 2 });
     const [l] = logs();
-    expect(l.stdin).toBe('');
-    expect(l.argv[l.argv.indexOf('-p') + 1]).toBe('Hello grok');
-    expect(l.argv[l.argv.indexOf('--cwd') + 1]).toBe(l.cwd);
-    const plain = await provider('grok_cli', { FAKE_CLI_BEHAVIOR: 'plain', FAKE_CLI_REPLY: 'plain words' }).complete(ask('x'));
-    expect(plain.text).toBe('plain words');
+    expect(l.tool).toBe('grok');
+    expect(l.prompt).toBe(long);
+    expect(l.argv[l.argv.indexOf('--tools') + 1]).toBe('');
+    expect(l.argv).not.toContain(long);
+  });
+
+  it('an ACP agent (Gemini CLI) and Pi answer the same way', async () => {
+    expect((await provider('cli:gemini', { FAKE_CLI_REPLY: 'from gemini' }).complete(ask('hi'))).text).toBe('from gemini');
+    expect((await provider('cli:pi', { FAKE_CLI_REPLY: 'from pi' }).complete(ask('hi'))).text).toBe('from pi');
+    const [gemini, pi] = logs();
+    expect(gemini.argv).toEqual(['--acp']);
+    expect(pi.argv).toEqual(expect.arrayContaining(['--no-tools', '--no-mcp', '--no-session']));
   });
 
   it('JSON mode replies parse with the defensive parser', async () => {
-    const r = await provider('claude_cli', { FAKE_CLI_REPLY: 'Sure! ```json\n{"say": false,}\n```' }).complete(ask('x', true));
+    const r = await provider('cli:claude', { FAKE_CLI_REPLY: 'Sure! ```json\n{"say": false,}\n```' }).complete(ask('x', true));
     expect(parseModelJson(r.text)).toEqual({ say: false });
   });
 
-  it('refuses an oversized grok prompt without running it', async () => {
-    const e = await failure(provider('grok_cli').complete(ask('a'.repeat(GROK_MAX_PROMPT_BYTES + 1))));
-    expect(e.message).toMatch(/too long for Grok CLI/);
-    expect(logs()).toHaveLength(0);
+  it('stream() yields the text as the tool writes it, then done', async () => {
+    const chunks = [];
+    for await (const c of provider('cli:claude', { FAKE_CLI_REPLY: 'streamed' }).stream(ask('x'))) chunks.push(c);
+    expect(chunks.map((c) => c.type)).toEqual(['delta', 'done']);
+    expect(chunks[0]).toEqual({ type: 'delta', text: 'streamed' });
   });
 
-  it('stream() yields the whole answer once, then done', async () => {
+  it('holds back text an ACP agent may still replace, and sends the final text once', async () => {
     const chunks = [];
-    for await (const c of provider('claude_cli', { FAKE_CLI_REPLY: 'whole' }).stream(ask('x'))) chunks.push(c);
-    expect(chunks.map((c) => c.type)).toEqual(['delta', 'done']);
-    expect(chunks[0]).toEqual({ type: 'delta', text: 'whole' });
+    for await (const c of provider('cli:grok', { FAKE_CLI_REPLY: 'whole' }).stream(ask('x'))) chunks.push(c);
+    expect(chunks).toEqual([
+      { type: 'delta', text: 'whole' },
+      { type: 'done', result: expect.objectContaining({ text: 'whole' }) },
+    ]);
   });
 
   it('offers no tools and no vision', () => {
-    const p = provider('claude_cli');
+    const p = provider('cli:claude');
     expect(p.tools).toBe(false);
     expect(p.vision).toBe(false);
-    expect(p.name).toBe('claude_cli');
+    expect(p.name).toBe('cli:claude');
   });
 });
 
 describe('failures', () => {
   it('sign-in errors ask the owner to sign in in a terminal', async () => {
-    const claude = await failure(provider('claude_cli', { FAKE_CLI_BEHAVIOR: 'auth' }).complete(ask('x')));
-    expect(claude.message).toBe('Sign in to Claude Code in a terminal on the server first.');
-    const codex = await failure(provider('codex_cli', { FAKE_CLI_BEHAVIOR: 'auth' }).complete(ask('x')));
-    expect(codex.message).toBe('Sign in to Codex in a terminal on the server first.');
-    const grok = await failure(provider('grok_cli', { FAKE_CLI_BEHAVIOR: 'auth' }).complete(ask('x')));
-    expect(grok.message).toBe('Sign in to Grok CLI in a terminal on the server first.');
+    for (const [engine, label] of [['cli:claude', 'Claude Code'], ['cli:codex', 'Codex'], ['cli:grok', 'Grok'], ['cli:pi', 'Pi']] as const) {
+      const e = await failure(provider(engine, { FAKE_CLI_BEHAVIOR: 'auth' }).complete(ask('x')));
+      expect(e.message, engine).toBe(`Sign in to ${label} in a terminal on the server first.`);
+      expect(e.status).toBe(401);
+    }
   });
 
-  it('other errors are short and never dump stdout or home paths', async () => {
-    const e = await failure(provider('claude_cli', { FAKE_CLI_BEHAVIOR: 'fail' }).complete(ask('x')));
-    expect(e.message).toMatch(/^Claude Code stopped with an error \(exit code 3\)\. It said: error: model "nope" not found/);
-    expect(e.message).not.toContain('private stdout');
+  it('other errors are short and never show home paths', async () => {
+    const e = await failure(provider('cli:claude', {
+      FAKE_CLI_REPLY: '',
+      FAKE_CLI_FIXTURE: join(FIXTURES, 'codex-crash.jsonl'),
+      FAKE_CLI_EXIT: '3',
+      FAKE_CLI_STDERR: `noise\nerror: model "nope" not found in ${process.env.HOME ?? '/home/x'}/.claude/settings.json`,
+    }).complete(ask('x')));
+    expect(e.message).toMatch(/^Claude Code stopped with an error\. It said: error: model "nope" not found/);
     expect(e.message).not.toContain(process.env.HOME ?? '/nonexistent');
     expect(e.message).not.toContain('settings.json');
-    const j = await failure(provider('claude_cli', { FAKE_CLI_BEHAVIOR: 'jsonerror' }).complete(ask('x')));
-    expect(j.message).toBe('Claude Code stopped with an error. It said: Overloaded, try later');
   });
 
   it('a missing binary says so', async () => {
-    const e = await failure(new CliProvider({ engine: 'codex_cli', bin: join(dir, 'no-such-codex') }).complete(ask('x')));
+    const e = await failure(createCliProvider('cli:codex', { bins: { codex: join(dir, 'no-such-codex') } })!.complete(ask('x')));
     expect(e.message).toBe('Codex is not installed on this server, or not on its PATH.');
+    expect(e.status).toBe(503);
+    const g = await failure(createCliProvider('cli:gemini', { bins: { gemini: join(dir, 'no-such-gemini') } })!.complete(ask('x')));
+    expect(g.message).toBe('Gemini CLI is not installed on this server, or not on its PATH.');
+  });
+
+  it('a tool attempt stops the answer', async () => {
+    const e = await failure(provider('cli:codex', { FAKE_CLI_REPLY: '', FAKE_CLI_FIXTURE: join(FIXTURES, 'codex-denied.jsonl') }).complete(ask('x')));
+    expect(e.message).toMatch(/^Codex tried to use a tool\./);
+    const g = await failure(provider('cli:grok', { FAKE_CLI_REPLY: '', FAKE_CLI_FIXTURE: join(FIXTURES, 'grok-permission.jsonl') }).complete(ask('x')));
+    expect(g.message).toMatch(/^Grok tried to use a tool\./);
   });
 
   it('a timeout kills the tool and everything it started', async () => {
     const t0 = Date.now();
-    const e = await failure(provider('claude_cli', { FAKE_CLI_BEHAVIOR: 'child', FAKE_CLI_SLEEP_MS: '20000' }, { timeoutMs: 400 }).complete(ask('x')));
+    const e = await failure(provider('cli:claude', { FAKE_CLI_BEHAVIOR: 'hang', FAKE_CLI_SLEEP_MS: '20000' }, { timeoutMs: 400 }).complete(ask('x')));
     expect(e.message).toBe('Claude Code took too long to answer.');
+    expect(e.status).toBe(504);
     expect(Date.now() - t0).toBeLessThan(5000);
     const [l] = logs();
-    expect(alive(l.pid)).toBe(false);
+    await expect.poll(() => alive(l.pid), { timeout: 3000 }).toBe(false);
     await expect.poll(() => alive(l.childPid!), { timeout: 3000 }).toBe(false);
     expect(existsSync(l.cwd)).toBe(false);
   });
 
   it('an abort kills the tool', async () => {
     const ac = new AbortController();
-    const run = provider('codex_cli', { FAKE_CLI_BEHAVIOR: 'child', FAKE_CLI_SLEEP_MS: '20000' }).complete({ ...ask('x'), signal: ac.signal });
+    const run = provider('cli:codex', { FAKE_CLI_BEHAVIOR: 'hang', FAKE_CLI_SLEEP_MS: '20000' }).complete({ ...ask('x'), signal: ac.signal });
     await expect.poll(() => logs().length, { timeout: 5000 }).toBe(1);
     ac.abort();
     const e = await failure(run);
@@ -261,8 +279,8 @@ describe('failures', () => {
     await expect.poll(() => alive(l.childPid!), { timeout: 3000 }).toBe(false);
   });
 
-  it('caps captured output', async () => {
-    const e = await failure(provider('claude_cli', { FAKE_CLI_BEHAVIOR: 'flood' }, { maxOutputBytes: 256 * 1024 }).complete(ask('x')));
+  it('caps the answer', async () => {
+    const e = await failure(provider('cli:claude', { FAKE_CLI_REPLY: 'x'.repeat(1024), FAKE_CLI_REPLY_REPEAT: '400' }, { maxOutputBytes: 256 * 1024 }).complete(ask('x')));
     expect(e.message).toBe('Claude Code wrote more output than this server accepts.');
   });
 });
@@ -271,7 +289,7 @@ describe('concurrency', () => {
   it('runs at most two at a time; the rest wait', async () => {
     const limiter = new RunLimiter(2);
     const env = { FAKE_CLI_DELAY_MS: '400' };
-    const ps = [1, 2, 3, 4].map(() => provider('claude_cli', env, { limiter }).complete(ask('x')));
+    const ps = [1, 2, 3, 4].map(() => provider('cli:claude', env, { limiter }).complete(ask('x')));
     await Promise.all(ps);
     const ls = logs();
     expect(ls).toHaveLength(4);
@@ -284,7 +302,7 @@ describe('concurrency', () => {
     const limiter = new RunLimiter(1);
     const release = await limiter.acquire();
     const ac = new AbortController();
-    const waiting = provider('claude_cli', {}, { limiter }).complete({ ...ask('x'), signal: ac.signal });
+    const waiting = provider('cli:claude', {}, { limiter }).complete({ ...ask('x'), signal: ac.signal });
     await new Promise((r) => setTimeout(r, 50));
     expect(limiter.waiting).toBe(1);
     ac.abort();
@@ -296,11 +314,31 @@ describe('concurrency', () => {
   });
 });
 
-describe('version detection', () => {
-  it('finds an installed tool and its version, and a missing one', async () => {
-    expect(await detectCli(FAKE)).toEqual({ installed: true, version: 'fake-cli 1.2.3 (test double)' });
-    expect(await detectCli(join(dir, 'missing'))).toEqual({ installed: false, version: null });
-    expect(cleanVersion('\u001b[1m2.1.0\u001b[0m (Claude Code) at /usr/local/lib/x\n')).toBe('2.1.0 (Claude Code) at …');
+describe('detection', () => {
+  it('finds installed tools, their versions, sign-in and models, and missing ones', async () => {
+    const found = await detectEngines({
+      bins: { ...missingBins(dir), claude: FAKE, codex: FAKE },
+      env: { ...process.env, FAKE_CLI_VERSION: '2.1.328 (Claude Code)', SESSION_SECRET: 'hidden', FAKE_CLI_ENV_FILE: join(dir, 'env.json') },
+    });
+    const byId = Object.fromEntries(found.map((e) => [e.id, e]));
+    expect(found.map((e) => e.id)).toEqual(cliEngineIds());
+    expect(byId['cli:claude']).toMatchObject({ label: 'Claude Code', command: 'fake-cli.mjs', installed: true, version: '2.1.328', signedIn: true, problem: null });
+    expect(byId['cli:claude'].models.map((m) => m.id)).toEqual(['opus', 'sonnet', 'haiku']);
+    expect(byId['cli:codex']).toMatchObject({ installed: true, signedIn: true });
+    expect(byId['cli:grok']).toMatchObject({ label: 'Grok', command: 'no-such-grok', installed: false, version: null, signedIn: null, models: [] });
+    expect(byId['cli:grok'].signIn).toMatch(/grok login/);
+    expect(byId['cli:acp']).toMatchObject({ installed: false, problem: null });
+    expect(JSON.parse(readFileSync(join(dir, 'env.json'), 'utf8')).secrets).toEqual([]);
+  });
+
+  it('reports a signed-out tool with a short problem', async () => {
+    const [claude] = await detectEngines({ bins: { ...missingBins(dir), claude: FAKE }, env: { ...process.env, FAKE_CLI_AUTH_TEXT: 'Not logged in' } });
+    expect(claude).toMatchObject({ installed: true, signedIn: false, problem: 'Claude Code is not signed in.' });
+  });
+
+  it('runs the custom ACP agent from ACP_COMMAND', async () => {
+    const found = await detectEngines({ bins: missingBins(dir), extraEnv: { ACP_COMMAND: FAKE, ACP_ARGS: '["acp"]', ACP_NAME: 'House agent' } });
+    expect(found.find((e) => e.id === 'cli:acp')).toMatchObject({ label: 'House agent', installed: true });
   });
 });
 

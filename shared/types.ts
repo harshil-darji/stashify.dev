@@ -2,6 +2,7 @@
 // tell the coordinator in their final report when they do.
 
 import type { ToolEffect, ToolApproval } from './connectors';   // type-only; a cycle is fine
+import type { CliEngine } from './aiEngine';
 
 export type ID = string;
 /** Unix epoch milliseconds. */
@@ -248,8 +249,8 @@ export interface UsageInfo {
 
 export interface AiStatus {
   enabled: boolean;
-  /** The *_cli values mean the owner's own command-line tool (shared/aiEngine.ts). */
-  provider: 'openai' | 'mock' | 'none' | 'claude_cli' | 'codex_cli' | 'grok_cli';
+  /** A 'cli:<id>' value means the owner's own command-line tool (shared/aiEngine.ts). */
+  provider: 'openai' | 'mock' | 'none' | CliEngine;
   model: string | null;
   vision: boolean;
   webSearch: boolean;

@@ -1,7 +1,9 @@
 // The owner's AI engine choice, kept in prefs_json under AI_ENGINE_KEY (never part of Prefs).
 //   server    the server's own provider (env), even when an own key is saved
 //   own_key   the owner's own key/endpoint (Settings › Profile)
-//   *_cli     the owner's own subscription through an official command-line tool on the server
+//   cli:<id>  the owner's own subscription through an official command-line tool on the server,
+//             run by one of the harness adapters (server/ai/harness). Ids saved before that
+//             ('claude_cli', 'codex_cli', 'grok_cli') are read as 'cli:claude' and so on.
 // SAFETY: only the instance owner can store or use a choice. For anyone else the stored value
 // is ignored and getProvider behaves exactly as before (own key if saved, else the server's).
 // A CLI engine runs the owner's signed-in tool; letting another account use it would spend the
@@ -10,7 +12,8 @@ import type { Ctx } from '../lib/http';
 import { badRequest } from '../lib/http';
 import { isOwner } from '../auth/roles';
 import { readPrefsRaw, writePrefsRaw } from './prefs';
-import { AI_ENGINES, AI_ENGINE_MODEL_MAX, CLI_ENGINES, isCliEngine, type AiEngine, type CliEngine } from '../../shared/aiEngine';
+import { AI_ENGINE_MODEL_MAX, LEGACY_CLI_ENGINES, isCliEngine, normalizeEngine, type AiEngine, type CliEngine } from '../../shared/aiEngine';
+import { knownCliEngine } from '../ai/provider/cli/engines';
 import { signInMode } from '../auth/autoSignIn';
 
 export const AI_ENGINE_KEY = '_aiEngine';
@@ -21,13 +24,26 @@ export interface StoredAiEngine {
   models: Partial<Record<CliEngine, string>>;
 }
 
+/** A saved or sent engine id in today's form, when this server knows it. */
+function knownEngine(v: unknown): AiEngine | undefined {
+  const e = normalizeEngine(v);
+  if (!e) return undefined;
+  if (isCliEngine(e) && !knownCliEngine(e)) return undefined;
+  return e;
+}
+
 function stored(ctx: Ctx, userId: string): StoredAiEngine {
   const v = readPrefsRaw(ctx, userId)[AI_ENGINE_KEY];
   const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-  const engine = typeof o.engine === 'string' && (AI_ENGINES as readonly string[]).includes(o.engine) ? (o.engine as AiEngine) : undefined;
+  const engine = knownEngine(o.engine);
   const models: Partial<Record<CliEngine, string>> = {};
   const m = o.models && typeof o.models === 'object' ? (o.models as Record<string, unknown>) : {};
-  for (const id of CLI_ENGINES) if (typeof m[id] === 'string' && m[id]) models[id] = m[id] as string;
+  for (const [k, val] of Object.entries(m)) {
+    const id = knownEngine(k);
+    if (!id || !isCliEngine(id) || typeof val !== 'string' || !val) continue;
+    // A legacy key never overrides a value saved under today's id.
+    if (!(id in models) || !(k in LEGACY_CLI_ENGINES)) models[id] = val;
+  }
   return { engine, models };
 }
 
@@ -49,7 +65,7 @@ export function cliEngineFor(ctx: Ctx, userId: string | null): { engine: CliEngi
   // owner's own subscription stays off: it must only ever answer the owner.
   if (cliEnginesPaused(ctx)) return null;
   const s = getAiEngine(ctx, userId);
-  if (!isCliEngine(s.engine)) return null;
+  if (!isCliEngine(s.engine) || !knownCliEngine(s.engine)) return null;
   return { engine: s.engine, model: s.models[s.engine] ?? null };
 }
 
@@ -82,21 +98,21 @@ export function updateAiEngine(
   if (p.models !== undefined) {
     if (!p.models || typeof p.models !== 'object' || Array.isArray(p.models)) throw badRequest('models must be an object.');
     for (const [k, v] of Object.entries(p.models as Record<string, unknown>)) {
-      if (!isCliEngine(k)) throw badRequest(`Unknown engine: ${k}.`);
+      const id = knownEngine(k);
+      if (!id || !isCliEngine(id)) throw badRequest(`Unknown engine: ${k}.`);
       const m = validateCliModel(v);
-      if (m) next.models[k] = m;
-      else delete next.models[k];
+      if (m) next.models[id] = m;
+      else delete next.models[id];
     }
   }
   if (p.engine !== undefined) {
-    if (typeof p.engine !== 'string' || !(AI_ENGINES as readonly string[]).includes(p.engine)) {
-      throw badRequest(`engine must be one of ${AI_ENGINES.join(', ')}.`);
-    }
-    if (p.engine === 'own_key') {
+    const engine = knownEngine(p.engine);
+    if (!engine) throw badRequest("engine must be 'server', 'own_key' or one of the command-line tools this server lists.");
+    if (engine === 'own_key') {
       const row = ctx.db.prepare('SELECT openai_key FROM users WHERE id = ?').get(userId) as { openai_key: string | null } | undefined;
       if (!row?.openai_key) throw badRequest('Add your own key in Profile first.');
     }
-    next.engine = p.engine as AiEngine;
+    next.engine = engine;
   }
   const raw = readPrefsRaw(ctx, userId);
   const out: Record<string, unknown> = {};

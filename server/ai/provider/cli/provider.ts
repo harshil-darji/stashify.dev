@@ -1,30 +1,36 @@
-// An AiProvider backed by the owner's own command-line AI tool (Claude Code, Codex, Grok CLI).
-// Each call runs the tool once in a fresh, empty temp directory with Stashify's secrets removed
-// from its environment. No tools, no images, no token streaming: the answer arrives whole.
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+// An AiProvider backed by the owner's own command-line AI tool, run through one of the harness
+// adapters vendored from Plush (server/ai/harness). Each call is one text-only turn: no tools,
+// no MCP servers, no saved session, a fresh empty temp directory as the working directory and
+// Stashify's secrets removed from the tool's environment. Any attempt to use a tool, or any
+// permission request, ends the turn. Text streams as the tool writes it.
+import { mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CliEngine } from '../../../../shared/aiEngine';
+import { APP_NAME } from '../../../../shared/brand';
+import type { HarnessAdapter, TurnInput } from '../../harness';
 import type { AiProvider, CompletionRequest, CompletionResult, StreamChunk } from '../types';
 import { ProviderError } from '../types';
-import { ENGINE_SPECS, GROK_MAX_PROMPT_BYTES, looksLikeAuthError } from './engines';
+import { cliEntry, cliEnv, looksLikeAuthError, type CliSetup } from './engines';
 import { scrubEnv } from './env';
 import { cliLimiter, type RunLimiter } from './limiter';
 import { flattenMessages } from './prompt';
-import { CliRunError, runCli, CLI_MAX_OUTPUT_BYTES } from './run';
 
 export const DEFAULT_CLI_TIMEOUT_MS = 120_000;
+/** The most answer text one turn may produce. */
+export const CLI_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 
 export interface CliProviderOptions {
   engine: CliEngine;
-  /** The command to run (CLAUDE_BIN / CODEX_BIN / GROK_BIN or the default name). */
-  bin: string;
+  /** The tool's plain-text name, for messages. */
+  label: string;
+  adapter: HarnessAdapter;
   model?: string | null;
   timeoutMs?: number;
   maxOutputBytes?: number;
   /** Defaults to the server-wide limiter (2 runs at a time). */
   limiter?: RunLimiter;
-  /** Defaults to process.env; secrets are removed either way. */
+  /** The environment for the turn; secrets are removed either way. */
   env?: NodeJS.ProcessEnv;
 }
 
@@ -52,6 +58,8 @@ export function sanitizeDetail(raw: string): string | null {
   return line;
 }
 
+type Stop = 'timeout' | 'aborted' | 'too_much_output' | 'tool';
+
 export class CliProvider implements AiProvider {
   readonly name: CliEngine;
   readonly model: string;
@@ -62,94 +70,151 @@ export class CliProvider implements AiProvider {
   constructor(opts: CliProviderOptions) {
     this.opts = opts;
     this.name = opts.engine;
-    this.model = opts.model?.trim() || ENGINE_SPECS[opts.engine].label;
+    this.model = opts.model?.trim() || opts.label;
   }
 
   private get label(): string {
-    return ENGINE_SPECS[this.opts.engine].label;
+    return this.opts.label;
   }
 
   private fail(message: string, status = 502): ProviderError {
     return new ProviderError(message, status);
   }
 
-  private signInError(): ProviderError {
-    return this.fail(`Sign in to ${this.label} in a terminal on the server first.`, 401);
+  async complete(req: CompletionRequest): Promise<CompletionResult> {
+    let result: CompletionResult | null = null;
+    for await (const ch of this.run(req, false)) if (ch.type === 'done') result = ch.result;
+    if (!result) throw this.fail(`${this.label} gave an empty answer.`);
+    return result;
   }
 
-  async complete(req: CompletionRequest): Promise<CompletionResult> {
-    const spec = ENGINE_SPECS[this.opts.engine];
+  stream(req: CompletionRequest): AsyncIterable<StreamChunk> {
+    return this.run(req, true);
+  }
+
+  private async *run(req: CompletionRequest, live: boolean): AsyncGenerator<StreamChunk> {
     const prompt = flattenMessages(req.messages, req.json);
-    if (spec.promptVia === 'arg' && Buffer.byteLength(prompt, 'utf8') > GROK_MAX_PROMPT_BYTES) {
-      throw this.fail(`This request is too long for ${this.label}, which takes the prompt as a command-line argument. Try a shorter note or another engine.`, 413);
-    }
     const limiter = this.opts.limiter ?? cliLimiter;
     const release = await limiter.acquire(req.signal);
+    const ac = new AbortController();
+    let stop: Stop | null = null;
+    const halt = (why: Stop) => {
+      if (!stop) stop = why;
+      ac.abort();
+    };
+    const onAbort = () => halt('aborted');
+    if (req.signal?.aborted) onAbort();
+    req.signal?.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => halt('timeout'), this.opts.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS);
+    const max = this.opts.maxOutputBytes ?? CLI_MAX_OUTPUT_BYTES;
     let dir: string | null = null;
     try {
       dir = await mkdtemp(join(tmpdir(), 'stashify-cli-'));
-      const outFile = join(dir, 'answer.txt');
       const model = this.opts.model?.trim() || null;
-      let result;
-      try {
-        result = await runCli({
-          bin: this.opts.bin,
-          args: spec.args({ model, prompt, cwd: dir, outFile }),
-          stdin: spec.promptVia === 'stdin' ? prompt : '',
-          cwd: dir,
-          env: scrubEnv(this.opts.env ?? process.env),
-          timeoutMs: this.opts.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS,
-          signal: req.signal,
-          maxOutputBytes: this.opts.maxOutputBytes ?? CLI_MAX_OUTPUT_BYTES,
-        });
-      } catch (e) {
-        throw this.runFailure(e);
+      const input: TurnInput = {
+        textOnly: true,
+        ephemeral: true,
+        bot: { id: 'stashify', instructions: '', model, effort: null },
+        prompt,
+        sessionId: null,
+        cwd: dir,
+        signal: ac.signal,
+        env: scrubEnv(this.opts.env ?? process.env),
+        // Text only: every permission request is refused, and every question goes unanswered.
+        decide: () => 'reject',
+        ask: async () => null,
+      };
+      let streamed = '';
+      let final: string | null = null;
+      let revisable = !live;
+      let failure: string | null = null;
+      let finished = false;
+      for await (const ev of this.opts.adapter.runTurn(input)) {
+        if (ev.type === 'text.revisable') {
+          // Replacement text may follow: hold the answer back until the turn ends.
+          revisable = true;
+        } else if (ev.type === 'text.delta') {
+          streamed += ev.text;
+          if (Buffer.byteLength(streamed, 'utf8') > max) { halt('too_much_output'); break; }
+          if (!revisable) yield { type: 'delta', text: ev.text };
+        } else if (ev.type === 'text.done') {
+          final = ev.text;
+          if (Buffer.byteLength(final, 'utf8') > max) { halt('too_much_output'); break; }
+        } else if (ev.type === 'tool.started' || ev.type === 'tool.finished' || ev.type === 'permission.request') {
+          halt('tool');
+          break;
+        } else if (ev.type === 'error' || ev.type === 'cancelled') {
+          failure = ev.message;
+          break;
+        } else if (ev.type === 'done') {
+          finished = true;
+          break;
+        }
       }
-      let outText: string | null = null;
-      try {
-        const t = await readFile(outFile, 'utf8');
-        outText = t.trim() ? t : null;
-      } catch { /* the tool wrote no file */ }
-
-      const parsed = spec.parse(result.stdout, outText);
-      if (result.code !== 0 || parsed.error) {
-        const said = [parsed.error ?? '', result.stderr, result.code !== 0 ? result.stdout.slice(-2000) : ''].join('\n');
-        if (looksLikeAuthError(said)) throw this.signInError();
-        // A failed exit explains itself on stderr; a clean exit with an error result, in its JSON.
-        const detail = sanitizeDetail(result.code !== 0 && result.stderr.trim() ? result.stderr : parsed.error ?? '');
-        const how = result.code !== 0 ? ` (exit code ${result.code ?? result.signal ?? '?'})` : '';
-        throw this.fail(`${this.label} stopped with an error${how}.${detail ? ` It said: ${detail}` : ''}`);
-      }
-      const text = parsed.text.trim();
+      if (stop) throw this.stopped(stop);
+      if (failure !== null || !finished) throw this.failed(failure ?? '');
+      const text = (final ?? streamed).trim();
       if (!text) throw this.fail(`${this.label} gave an empty answer.`);
-      return {
-        text,
-        model: parsed.model ?? this.model,
-        usage: parsed.usage ?? { inputTokens: estimateTokens(prompt), outputTokens: estimateTokens(text) },
-        finishReason: 'stop',
+      if (live && !revisable && final !== null && final !== streamed && final.startsWith(streamed)) {
+        yield { type: 'delta', text: final.slice(streamed.length) };
+      } else if (live && revisable) {
+        yield { type: 'delta', text: final ?? streamed };
+      }
+      yield {
+        type: 'done',
+        result: {
+          text,
+          model: this.model,
+          usage: { inputTokens: estimateTokens(prompt), outputTokens: estimateTokens(text) },
+          finishReason: 'stop',
+        },
       };
     } finally {
+      clearTimeout(timer);
+      req.signal?.removeEventListener('abort', onAbort);
+      ac.abort();
       release();
       if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
     }
   }
 
-  private runFailure(e: unknown): ProviderError {
-    if (!(e instanceof CliRunError)) return this.fail(`${this.label} could not be started.`);
-    switch (e.kind) {
-      case 'not_found': return this.fail(`${this.label} is not installed on this server, or not on its PATH.`, 503);
-      case 'not_executable': return this.fail(`${this.label} is on this server but can't be run.`, 503);
+  private stopped(why: Stop): ProviderError {
+    switch (why) {
       case 'timeout': return this.fail(`${this.label} took too long to answer.`, 504);
       case 'aborted': return this.fail('The AI request was cancelled.', 499);
       case 'too_much_output': return this.fail(`${this.label} wrote more output than this server accepts.`);
-      default: return this.fail(`${this.label} could not be started.`);
+      case 'tool': return this.fail(`${this.label} tried to use a tool. ${APP_NAME} only takes text answers from it, so it stopped the answer.`);
     }
   }
 
-  async *stream(req: CompletionRequest): AsyncIterable<StreamChunk> {
-    const result = await this.complete(req);
-    if (req.signal?.aborted) throw new ProviderError('The AI request was cancelled.', 499);
-    yield { type: 'delta', text: result.text };
-    yield { type: 'done', result };
+  private failed(said: string): ProviderError {
+    if (/\bENOENT\b/.test(said)) return this.fail(`${this.label} is not installed on this server, or not on its PATH.`, 503);
+    if (/\bEACCES\b/.test(said)) return this.fail(`${this.label} is on this server but can't be run.`, 503);
+    if (looksLikeAuthError(said)) return this.fail(`Sign in to ${this.label} in a terminal on the server first.`, 401);
+    const detail = sanitizeDetail(said);
+    return this.fail(`${this.label} stopped with an error.${detail ? ` It said: ${detail}` : ''}`);
   }
+}
+
+export interface CliProviderSetup extends CliSetup {
+  model?: string | null;
+  timeoutMs?: number;
+  maxOutputBytes?: number;
+  limiter?: RunLimiter;
+}
+
+/** A provider for one engine id, or null when this server has no such tool. */
+export function createCliProvider(engine: CliEngine, setup: CliProviderSetup = {}): CliProvider | null {
+  const entry = cliEntry(engine, setup);
+  if (!entry) return null;
+  return new CliProvider({
+    engine,
+    label: entry.name,
+    adapter: entry.adapter,
+    model: setup.model,
+    timeoutMs: setup.timeoutMs,
+    maxOutputBytes: setup.maxOutputBytes,
+    limiter: setup.limiter,
+    env: cliEnv(setup),
+  });
 }

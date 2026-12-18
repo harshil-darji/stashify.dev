@@ -7,14 +7,15 @@
 // A user's own key (users.openai_key) always overrides the server key for 'openai'.
 // Local servers (Ollama, LM Studio, vLLM) work without a key; api.openai.com needs one.
 // The OWNER may instead pick an engine (settings/aiEngine.ts): 'server' ignores their own key,
-// and a CLI engine runs their own signed-in Claude Code / Codex / Grok CLI (cli/). Nobody else
-// can pick or reach a CLI engine. The kill switch (AI_DISABLED) still wins over everything.
+// and a CLI engine ('cli:claude', 'cli:codex', 'cli:gemini'...) runs their own signed-in tool
+// through the harness adapters (cli/, harness/). Nobody else can pick or reach a CLI engine.
+// The kill switch (AI_DISABLED) still wins over everything.
 import type { Ctx } from '../../lib/http';
 import type { AiProvider } from './types';
 import type { CliEngine } from '../../../shared/aiEngine';
 import { MockProvider } from './mock';
 import { OpenAiProvider } from './openai';
-import { CliProvider, DEFAULT_CLI_TIMEOUT_MS } from './cli';
+import { createCliProvider, DEFAULT_CLI_TIMEOUT_MS, type CliProvider, type CliSetup } from './cli';
 import { getOwnAi } from '../../settings/ownAi';
 import { cliEngineFor, ownKeyAllowed } from '../../settings/aiEngine';
 
@@ -89,13 +90,16 @@ export function getProvider(ctx: Ctx, userId: string | null): AiProvider | null 
   });
 }
 
-/** The command for each CLI engine (CLAUDE_BIN / CODEX_BIN / GROK_BIN, else its usual name). */
-export function cliBins(ctx: Ctx): Record<CliEngine, string> {
+/** The tools' setup from the server config: command overrides and the custom ACP agent. */
+export function cliSetup(ctx: Ctx): CliSetup {
   const c = ctx.config.aiCli;
-  return { claude_cli: c?.claudeBin ?? 'claude', codex_cli: c?.codexBin ?? 'codex', grok_cli: c?.grokBin ?? 'grok' };
+  return { bins: c?.bins ?? {}, extraEnv: c?.acpEnv ?? {} };
 }
 
-/** A provider for one CLI engine. Callers must have checked that the user is the owner. */
-export function cliProvider(ctx: Ctx, engine: CliEngine, model: string | null): CliProvider {
-  return new CliProvider({ engine, bin: cliBins(ctx)[engine], model, timeoutMs: ctx.config.aiCli?.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS });
+/**
+ * A provider for one CLI engine, or null when this server has no such tool. Callers must have
+ * checked that the user is the owner.
+ */
+export function cliProvider(ctx: Ctx, engine: CliEngine, model: string | null): CliProvider | null {
+  return createCliProvider(engine, { ...cliSetup(ctx), model, timeoutMs: ctx.config.aiCli?.timeoutMs ?? DEFAULT_CLI_TIMEOUT_MS });
 }

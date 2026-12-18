@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SignInMode } from '../shared/auth';
 import { hostnameOf } from './auth/home';
+import { acpEnvFrom, binsFromEnv } from './ai/provider/cli/engines';
 
 export interface Config {
   env: 'development' | 'production' | 'test';
@@ -58,8 +59,12 @@ export interface Config {
    *   trustedHosts: SIGN_IN_TRUSTED_HOSTS, hostnames besides PUBLIC_URL's that may sign in automatically.
    */
   signIn?: { mode: SignInMode | null; trustProxyHeaders: boolean; trustedHosts: string[] };
-  /** The owner's own command-line AI tools: AI_CLI_TIMEOUT_MS, CLAUDE_BIN, CODEX_BIN, GROK_BIN. */
-  aiCli?: { timeoutMs: number; claudeBin: string; codexBin: string; grokBin: string };
+  /**
+   * The owner's own command-line AI tools: AI_CLI_TIMEOUT_MS, a command override per tool
+   * (CLAUDE_BIN, CODEX_BIN, GROK_BIN, GEMINI_BIN, PI_BIN...) and the custom ACP agent
+   * (ACP_COMMAND, ACP_ARGS, ACP_NAME).
+   */
+  aiCli?: { timeoutMs: number; bins: Record<string, string>; acpEnv: Record<string, string> };
 }
 
 /** Thrown for invalid configuration; the message is safe to print. */
@@ -241,9 +246,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     },
     aiCli: {
       timeoutMs: int(env, 'AI_CLI_TIMEOUT_MS', 120000, 1),
-      claudeBin: str(env, 'CLAUDE_BIN') ?? 'claude',
-      codexBin: str(env, 'CODEX_BIN') ?? 'codex',
-      grokBin: str(env, 'GROK_BIN') ?? 'grok',
+      bins: binsFromEnv(env),
+      acpEnv: acpEnvFrom(env),
     },
     ...overrides,
   };

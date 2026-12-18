@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startTestServer, insertNoteRow, type TestClient, type TestServer } from '../helpers/server';
 import { getProvider, unavailableReason } from '../../server/ai/provider/index';
-import { CliProvider } from '../../server/ai/provider/cli';
+import { CliProvider, CLI_ADAPTER_IDS, binEnvName } from '../../server/ai/provider/cli';
 import { MockProvider } from '../../server/ai/provider/mock';
 import { cliEngineFor, updateAiEngine, AI_ENGINE_KEY } from '../../server/settings/aiEngine';
 import { readPrefsRaw } from '../../server/settings/prefs';
@@ -16,8 +16,13 @@ import { AI_ENGINE_ROUTES, type AiEngineState, type AiEngineTestResponse } from 
 import { ROUTES } from '../../shared/api';
 import type { AiStatus } from '../../shared/types';
 
-const FAKE = resolve(__dirname, '../fixtures/fake-ai-cli.mjs');
-const BINS = { CLAUDE_BIN: FAKE, CODEX_BIN: FAKE, GROK_BIN: '/nonexistent/grok-not-here' };
+const FAKE = resolve(__dirname, '../harness/fake-cli.mjs');
+/** Claude Code and Codex are the fake CLI; every other tool is missing, whatever this machine has. */
+const BINS: Record<string, string> = {
+  ...Object.fromEntries(CLI_ADAPTER_IDS.filter((id) => id !== 'acp').map((id) => [binEnvName(id), `/nonexistent/${id}-not-here`])),
+  CLAUDE_BIN: FAKE,
+  CODEX_BIN: FAKE,
+};
 
 let t: TestServer;
 let owner: TestClient;
@@ -25,7 +30,7 @@ let member: TestClient;
 let dir: string;
 let logFile: string;
 
-const logs = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as { tool: string; argv: string[]; stdin: string }) : []);
+const logs = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as { tool: string; argv: string[]; prompt: string }) : []);
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'ai-engine-'));
@@ -45,14 +50,14 @@ beforeEach(async () => {
   rmSync(logFile, { force: true });
   delete process.env.FAKE_CLI_BEHAVIOR;
   delete process.env.FAKE_CLI_REPLY;
-  await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'server', models: { claude_cli: null, codex_cli: null, grok_cli: null } });
+  await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'server', models: { 'cli:claude': null, 'cli:codex': null, 'cli:grok': null } });
 });
 
 describe('owner-only routes', () => {
   it('members get 403 on every route and nothing runs', async () => {
     expect((await member.get(AI_ENGINE_ROUTES.engine)).status).toBe(403);
-    expect((await member.patch(AI_ENGINE_ROUTES.engine, { engine: 'claude_cli' })).status).toBe(403);
-    expect((await member.post(AI_ENGINE_ROUTES.test, { engine: 'claude_cli' })).status).toBe(403);
+    expect((await member.patch(AI_ENGINE_ROUTES.engine, { engine: 'cli:claude' })).status).toBe(403);
+    expect((await member.post(AI_ENGINE_ROUTES.test, { engine: 'cli:claude' })).status).toBe(403);
     expect((await t.anon.get(AI_ENGINE_ROUTES.engine)).status).toBe(401);
     expect(logs()).toHaveLength(0);
   });
@@ -62,72 +67,97 @@ describe('owner-only routes', () => {
     expect(r.status).toBe(200);
     expect(r.body.engine).toBe('server');
     const byId = Object.fromEntries(r.body.engines.map((e) => [e.id, e]));
-    expect(byId.claude_cli).toMatchObject({ label: 'Claude Code', installed: true, version: 'fake-cli 1.2.3 (test double)', command: 'fake-ai-cli.mjs' });
-    expect(byId.codex_cli).toMatchObject({ label: 'Codex', installed: true });
-    expect(byId.grok_cli).toMatchObject({ label: 'Grok CLI', installed: false, version: null });
-    expect(byId.claude_cli.signIn).toMatch(/claude.*\/login/);
-    expect(byId.codex_cli.signIn).toMatch(/codex login/);
-    expect(byId.grok_cli.signIn).toMatch(/grok login/);
-    // Only --version ran.
+    expect(byId['cli:claude']).toMatchObject({ label: 'Claude Code', installed: true, version: '1.0.0', signedIn: true, command: 'fake-cli.mjs' });
+    expect(byId['cli:claude'].models.map((m) => m.id)).toEqual(['opus', 'sonnet', 'haiku']);
+    expect(byId['cli:codex']).toMatchObject({ label: 'Codex', installed: true });
+    expect(byId['cli:grok']).toMatchObject({ label: 'Grok', installed: false, version: null, command: 'grok-not-here' });
+    expect(byId['cli:gemini']).toMatchObject({ label: 'Gemini CLI', installed: false });
+    expect(byId['cli:claude'].signIn).toMatch(/claude.*\/login/);
+    expect(byId['cli:codex'].signIn).toMatch(/codex login/);
+    expect(byId['cli:grok'].signIn).toMatch(/grok login/);
+    // Installed tools first.
+    expect(r.body.engines.slice(0, 2).map((e) => e.id).sort()).toEqual(['cli:claude', 'cli:codex']);
+    expect(r.body.engines.map((e) => e.id).sort()).toEqual(CLI_ADAPTER_IDS.map((id) => `cli:${id}`).sort());
+    // Only the tools' own status checks ran: no prompt.
     expect(logs()).toHaveLength(0);
   });
 
   it('PATCH saves the engine and a model; bad values are refused', async () => {
-    const r = await owner.patch<AiEngineState>(AI_ENGINE_ROUTES.engine, { engine: 'codex_cli', models: { codex_cli: 'gpt-5.1-codex' } });
+    const r = await owner.patch<AiEngineState>(AI_ENGINE_ROUTES.engine, { engine: 'cli:codex', models: { 'cli:codex': 'gpt-5.1-codex' } });
     expect(r.status).toBe(200);
-    expect(r.body.engine).toBe('codex_cli');
-    expect(r.body.engines.find((e) => e.id === 'codex_cli')!.model).toBe('gpt-5.1-codex');
-    expect(readPrefsRaw(t.ctx, owner.userId)[AI_ENGINE_KEY]).toEqual({ engine: 'codex_cli', models: { codex_cli: 'gpt-5.1-codex' } });
+    expect(r.body.engine).toBe('cli:codex');
+    expect(r.body.engines.find((e) => e.id === 'cli:codex')!.model).toBe('gpt-5.1-codex');
+    expect(readPrefsRaw(t.ctx, owner.userId)[AI_ENGINE_KEY]).toEqual({ engine: 'cli:codex', models: { 'cli:codex': 'gpt-5.1-codex' } });
+    expect((await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'cli:gemini' })).status).toBe(200);
+    expect((await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'cli:nope' })).status).toBe(400);
     expect((await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'gemini_cli' })).status).toBe(400);
-    expect((await owner.patch(AI_ENGINE_ROUTES.engine, { models: { claude_cli: 'x; rm -rf /' } })).status).toBe(400);
+    expect((await owner.patch(AI_ENGINE_ROUTES.engine, { models: { 'cli:claude': 'x; rm -rf /' } })).status).toBe(400);
     expect((await owner.patch(AI_ENGINE_ROUTES.engine, { models: { other: 'm' } })).status).toBe(400);
     expect((await owner.patch(AI_ENGINE_ROUTES.engine, { extra: 1 })).status).toBe(400);
     expect((await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'own_key' })).status).toBe(400); // no own key yet
   });
 
   it('POST test runs "Reply with OK" and reports OK', async () => {
-    const r = await owner.post<AiEngineTestResponse>(AI_ENGINE_ROUTES.test, { engine: 'claude_cli', model: 'sonnet' });
+    process.env.FAKE_CLI_REPLY = 'not this';
+    const r = await owner.post<AiEngineTestResponse>(AI_ENGINE_ROUTES.test, { engine: 'cli:claude', model: 'sonnet' });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ ok: true, reply: 'OK', message: null });
     const [l] = logs();
     expect(l.tool).toBe('claude');
-    expect(l.stdin).toBe('Reply with OK');
-    expect(l.argv.slice(-2)).toEqual(['--model', 'sonnet']);
+    expect(l.prompt).toBe('Reply with OK');
+    expect(l.argv[l.argv.indexOf('--model') + 1]).toBe('sonnet');
   });
 
   it('POST test reports a sanitized sign-in error, and a missing tool', async () => {
     process.env.FAKE_CLI_BEHAVIOR = 'auth';
-    const r = await owner.post<AiEngineTestResponse>(AI_ENGINE_ROUTES.test, { engine: 'codex_cli' });
+    const r = await owner.post<AiEngineTestResponse>(AI_ENGINE_ROUTES.test, { engine: 'cli:codex' });
     expect(r.body).toMatchObject({ ok: false, reply: null, message: 'Sign in to Codex in a terminal on the server first.' });
-    const g = await owner.post<AiEngineTestResponse>(AI_ENGINE_ROUTES.test, { engine: 'grok_cli' });
-    expect(g.body).toMatchObject({ ok: false, message: 'Grok CLI is not installed on this server, or not on its PATH.' });
+    const g = await owner.post<AiEngineTestResponse>(AI_ENGINE_ROUTES.test, { engine: 'cli:grok' });
+    expect(g.body).toMatchObject({ ok: false, message: 'Grok is not installed on this server, or not on its PATH.' });
+    expect((await owner.post(AI_ENGINE_ROUTES.test, { engine: 'cli:nope' })).status).toBe(400);
     expect((await owner.post(AI_ENGINE_ROUTES.test, { engine: 'server' })).status).toBe(400);
   });
 });
 
 describe('getProvider', () => {
   it('returns the CLI provider for the owner who picked one, with the saved model', async () => {
-    await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'claude_cli', models: { claude_cli: 'opus' } });
+    await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'cli:claude', models: { 'cli:claude': 'opus' } });
     const p = getProvider(t.ctx, owner.userId);
     expect(p).toBeInstanceOf(CliProvider);
-    expect(p!.name).toBe('claude_cli');
+    expect(p!.name).toBe('cli:claude');
     expect(p!.model).toBe('opus');
     const status = await owner.get<AiStatus>(ROUTES.aiStatus);
-    expect(status.body).toMatchObject({ enabled: true, provider: 'claude_cli', model: 'opus', vision: false, tts: false });
+    expect(status.body).toMatchObject({ enabled: true, provider: 'cli:claude', model: 'opus', vision: false, tts: false });
+  });
+
+  it('a choice saved under the old ids still works, and is shown under the new ones', async () => {
+    const raw = readPrefsRaw(t.ctx, owner.userId);
+    t.ctx.db.prepare('UPDATE users SET prefs_json = ? WHERE id = ?').run(JSON.stringify({ ...raw, [AI_ENGINE_KEY]: { engine: 'codex_cli', models: { codex_cli: 'gpt-5', claude_cli: 'opus' } } }), owner.userId);
+    expect(cliEngineFor(t.ctx, owner.userId)).toEqual({ engine: 'cli:codex', model: 'gpt-5' });
+    expect(getProvider(t.ctx, owner.userId)!.name).toBe('cli:codex');
+    const r = await owner.get<AiEngineState>(AI_ENGINE_ROUTES.engine);
+    expect(r.body.engine).toBe('cli:codex');
+    expect(r.body.engines.find((e) => e.id === 'cli:claude')!.model).toBe('opus');
+    // The old ids are still accepted by the routes.
+    expect((await owner.patch<AiEngineState>(AI_ENGINE_ROUTES.engine, { engine: 'grok_cli', models: { grok_cli: 'grok-4' } })).body.engine).toBe('cli:grok');
+    expect(readPrefsRaw(t.ctx, owner.userId)[AI_ENGINE_KEY]).toEqual({ engine: 'cli:grok', models: { 'cli:codex': 'gpt-5', 'cli:claude': 'opus', 'cli:grok': 'grok-4' } });
+    process.env.FAKE_CLI_REPLY = 'not this';
+    const ok = await owner.post<AiEngineTestResponse>(AI_ENGINE_ROUTES.test, { engine: 'claude_cli' });
+    expect(ok.body).toMatchObject({ ok: true, reply: 'OK' });
   });
 
   it('members never get a CLI provider, even with a stored choice', async () => {
     // Forge a stored choice for the member directly in the database.
-    t.ctx.db.prepare('UPDATE users SET prefs_json = ? WHERE id = ?').run(JSON.stringify({ [AI_ENGINE_KEY]: { engine: 'claude_cli' } }), member.userId);
+    t.ctx.db.prepare('UPDATE users SET prefs_json = ? WHERE id = ?').run(JSON.stringify({ [AI_ENGINE_KEY]: { engine: 'cli:claude' } }), member.userId);
     expect(cliEngineFor(t.ctx, member.userId)).toBeNull();
     expect(getProvider(t.ctx, member.userId)).toBeInstanceOf(MockProvider);
-    expect(() => updateAiEngine(t.ctx, member.userId, { engine: 'claude_cli' })).toThrow(/Only the owner/);
+    expect(() => updateAiEngine(t.ctx, member.userId, { engine: 'cli:claude' })).toThrow(/Only the owner/);
     const status = await member.get<AiStatus>(ROUTES.aiStatus);
     expect(status.body.provider).toBe('mock');
   });
 
   it('stays off while sign-in is set to never, since anyone with the address acts as the owner', async () => {
-    await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'claude_cli' });
+    await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'cli:claude' });
     expect(getProvider(t.ctx, owner.userId)).toBeInstanceOf(CliProvider);
     setInstanceSetting(t.ctx.db, SIGN_IN_MODE_KEY, 'never', Date.now());
     try {
@@ -145,7 +175,7 @@ describe('getProvider', () => {
   });
 
   it('read-along runs through the chosen CLI and makes a margin note', async () => {
-    await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'claude_cli' });
+    await owner.patch(AI_ENGINE_ROUTES.engine, { engine: 'cli:claude' });
     const sentence = 'The river freezes every July in this town.';
     process.env.FAKE_CLI_REPLY = JSON.stringify({ say: true, notes: [{ quote: sentence, kind: 'question', text: 'Is July winter there?' }] });
     const id = insertNoteRow(t.ctx, owner.userId, { text: sentence });
@@ -158,7 +188,7 @@ describe('getProvider', () => {
     expect(res.body.thoughts[0].messages[0].text).toBe('Is July winter there?');
     const [l] = logs();
     expect(l.tool).toBe('claude');
-    expect(l.stdin).toContain('Reply with only one JSON object');
+    expect(l.prompt).toContain('Reply with only one JSON object');
   });
 });
 
@@ -167,10 +197,10 @@ describe('kill switch', () => {
     const off = await startTestServer({ ...BINS, AI_DISABLED: '1' });
     try {
       const o = await off.login('owner-off@example.com');
-      expect((await o.patch(AI_ENGINE_ROUTES.engine, { engine: 'claude_cli' })).status).toBe(200);
+      expect((await o.patch(AI_ENGINE_ROUTES.engine, { engine: 'cli:claude' })).status).toBe(200);
       expect(getProvider(off.ctx, o.userId)).toBeNull();
       expect(unavailableReason(off.ctx, o.userId)).toBe('disabled');
-      const r = await o.post(AI_ENGINE_ROUTES.test, { engine: 'claude_cli' });
+      const r = await o.post(AI_ENGINE_ROUTES.test, { engine: 'cli:claude' });
       expect(r.status).toBe(409);
       expect(logs()).toHaveLength(0);
     } finally {
@@ -201,7 +231,7 @@ describe('kill switch', () => {
     try {
       const o = await none.login('owner-none@example.com');
       expect(getProvider(none.ctx, o.userId)).toBeNull();
-      await o.patch(AI_ENGINE_ROUTES.engine, { engine: 'codex_cli' });
+      await o.patch(AI_ENGINE_ROUTES.engine, { engine: 'cli:codex' });
       expect(getProvider(none.ctx, o.userId)).toBeInstanceOf(CliProvider);
     } finally {
       await none.close();
