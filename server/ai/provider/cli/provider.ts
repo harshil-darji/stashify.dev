@@ -115,7 +115,8 @@ export class CliProvider implements AiProvider {
       if (result.code !== 0 || parsed.error) {
         const said = [parsed.error ?? '', result.stderr, result.code !== 0 ? result.stdout.slice(-2000) : ''].join('\n');
         if (looksLikeAuthError(said)) throw this.signInError();
-        const detail = sanitizeDetail(parsed.error ?? result.stderr);
+        // A failed exit explains itself on stderr; a clean exit with an error result, in its JSON.
+        const detail = sanitizeDetail(result.code !== 0 && result.stderr.trim() ? result.stderr : parsed.error ?? '');
         const how = result.code !== 0 ? ` (exit code ${result.code ?? result.signal ?? '?'})` : '';
         throw this.fail(`${this.label} stopped with an error${how}.${detail ? ` It said: ${detail}` : ''}`);
       }
