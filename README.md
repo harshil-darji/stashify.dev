@@ -4,7 +4,7 @@ An open-source writing notebook where an AI reads along as you write and leaves 
 
 > The name lives in one place, `shared/brand.ts` (`APP_NAME`, `AI_CALL_NAME`); change it there and the whole app follows. The rest of this README just says "the app" and "the AI".
 
-The AI helps you think. It never writes your piece for you: asked to, it offers questions, an outline of your own points, or feedback on a paragraph you wrote. Your writing is never blocked by the AI being slow, down, switched off or over its limit, or by the server being unreachable.
+The AI helps you think. By default it never writes your piece for you: asked to, it offers questions, an outline of your own points, or feedback on a paragraph you wrote. Turn on [Co-writer](#co-writer-mode) for a note when you do want it to draft. Your writing is never blocked by the AI being slow, down, switched off or over its limit, or by the server being unreachable.
 
 - [Features](#features)
 - [Quick start](#quick-start)
@@ -38,6 +38,7 @@ Signing in and connecting apps:
 | ![Settings: Connect apps with one app connected](docs/screenshots/settings-apps.png) | ![A connection: access level and tools](docs/screenshots/settings-apps-connection.png) |
 | ![The side chat asking before an app call that makes changes](docs/screenshots/chat-approval.png) | ![Sign-in with every method on (development)](docs/screenshots/signin.png) |
 | ![Settings: AI engine, using the owner's own command-line tool](docs/screenshots/settings-ai-engine.png) | ![Settings › AI, the first section, with the engine list and your own key](docs/screenshots/settings-ai-section.png) |
+| ![Co-writer mode: the side chat drafts an intro on request](docs/screenshots/cowriter.png) | |
 
 ## Features
 
@@ -69,7 +70,14 @@ Signing in and connecting apps:
 - Optional workspace search lets it find facts in your other notes.
 - With [apps connected](#connect-apps), it can look things up in them on its own, and asks you before anything that would change something there.
 - It only remembers things about you when you ask ("remember that I teach 9th grade"), and shows you what it saved, with undo.
-- It won't write your essay for you. It will help you write it.
+- By default it won't write your essay for you. It will help you write it.
+
+### Co-writer mode
+
+- A per-note switch in the note header (pen icon, **Co-writer**). Off by default.
+- When it's on, the side chat drafts, rewrites, expands and polishes when you ask, and personas like a blog writer can do their job. Asking in the margin (select text and ask) can get a short rewrite back.
+- A chip under the header shows it's on, with **Turn off** beside it. The switch is saved on the note and copied when you duplicate it.
+- It changes only that note. Every other note keeps the think-with-you rules.
 
 ### Your notebook
 
