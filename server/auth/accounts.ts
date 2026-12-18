@@ -132,13 +132,16 @@ export function setupTokenOk(ctx: Ctx, given: unknown): boolean {
   return timingSafeEqual(a, b);
 }
 
-/** Create the owner on a fresh install. 409 already_set_up once any account exists. */
-export function setupOwner(ctx: Ctx, o: { email: string; passwordHash: string; displayName: string | null }): UserRow {
+/**
+ * Create the owner on a fresh install, with a password or (passwordHash null) without one.
+ * 409 already_set_up once any account exists.
+ */
+export function setupOwner(ctx: Ctx, o: { email: string; passwordHash: string | null; displayName: string | null }): UserRow {
   return tx(ctx.db, () => {
     if (userCount(ctx.db) > 0) throw new HttpError(409, 'already_set_up', 'This site is already set up. Sign in instead.');
     const now = ctx.now();
     const row = findOrCreateUserByEmail(ctx.db, o.email, now, { name: o.displayName });
-    ctx.db.prepare('UPDATE users SET password_hash = ?, password_updated_at = ? WHERE id = ?').run(o.passwordHash, now, row.id);
+    if (o.passwordHash) ctx.db.prepare('UPDATE users SET password_hash = ?, password_updated_at = ? WHERE id = ?').run(o.passwordHash, now, row.id);
     return getUser(ctx.db, row.id)!;
   });
 }

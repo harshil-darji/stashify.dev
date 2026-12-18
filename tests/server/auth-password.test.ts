@@ -144,6 +144,62 @@ describe('owner setup on a fresh production install', () => {
   });
 });
 
+describe('owner setup without a password', () => {
+  let t: TestServer;
+  beforeAll(async () => { t = await startTestServer(PROD); });
+  afterAll(() => t.close());
+
+  it('creates the owner without a password and starts in home mode', async () => {
+    const r = await call(t, 'POST', AUTH_ROUTES.setup, { email: 'home@example.com', displayName: 'Hal' });
+    expect(r.status).toBe(201);
+    expect(r.cookie).toBeTruthy();
+    const row = t.ctx.db.prepare('SELECT role, password_hash FROM users WHERE email = ?').get('home@example.com') as { role: string; password_hash: string | null };
+    expect(row).toEqual({ role: 'owner', password_hash: null });
+    // Signed in by the session, and by home mode without one.
+    expect((await me(t, r.cookie)).auth).toMatchObject({ role: 'owner', hasPassword: false, signInMode: 'home', autoSignIn: false });
+    const anon = await me(t);
+    expect(anon.user.email).toBe('home@example.com');
+    expect(anon.auth).toMatchObject({ role: 'owner', autoSignIn: true, signInMode: 'home' });
+  });
+
+  it('an empty password counts as none, but a short one is still refused', async () => {
+    const e = await startTestServer(PROD);
+    try {
+      expect((await call(e, 'POST', AUTH_ROUTES.setup, { email: 'o@example.com', password: 'short' })).body.error).toBe('weak_password');
+      const r = await call(e, 'POST', AUTH_ROUTES.setup, { email: 'o@example.com', password: '' });
+      expect(r.status).toBe(201);
+    } finally {
+      await e.close();
+    }
+  });
+
+  it('a password is required where automatic sign-in would not apply', async () => {
+    const forced = await startTestServer({ ...PROD, SIGN_IN_MODE: 'always' });
+    try {
+      expect((await me(forced)).auth.passwordOptional).toBe(false);
+      const r = await call(forced, 'POST', AUTH_ROUTES.setup, { email: 'o@example.com' });
+      expect(r.status).toBe(400);
+      expect(r.body.error).toBe('weak_password');
+      expect((await me(forced)).auth.needsSetup).toBe(true);
+    } finally {
+      await forced.close();
+    }
+    // Through a proxy (no TRUST_PROXY) the request isn't known to be from home.
+    const proxied = await startTestServer(PROD);
+    try {
+      const res = await fetch(proxied.url + AUTH_ROUTES.setup, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9' },
+        body: JSON.stringify({ email: 'o@example.com' }),
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe('weak_password');
+    } finally {
+      await proxied.close();
+    }
+  });
+});
+
 describe('OWNER_SETUP_TOKEN', () => {
   let t: TestServer;
   beforeAll(async () => { t = await startTestServer({ ...PROD, OWNER_SETUP_TOKEN: 'let-me-in-please' }); });

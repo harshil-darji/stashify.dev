@@ -6,7 +6,8 @@ import { h, badRequest, HttpError } from '../lib/http';
 import { rateLimit } from '../lib/rateLimit';
 import { ROUTES, PAGES, type DevLoginRequest, type MagicRequest, type MagicResponse, type MeResponse } from '../../shared/api';
 import { clearStaleCookie, startSession, endSession, sweepExpired } from '../auth/session';
-import { requestUser, setupPasswordOptional, signInMode } from '../auth/autoSignIn';
+import { SIGN_IN_MODE_KEY, requestUser, setupPasswordOptional, signInMode } from '../auth/autoSignIn';
+import { setInstanceSetting } from '../settings/instance';
 import { findOrCreateUserByEmail, findUserByEmail, getUser, rowToUser, type UserRow } from '../auth/users';
 import { normalizeEmail, createMagicLink, magicLinkUrl, consumeMagicLink } from '../auth/magic';
 import { getMailer, magicLinkEmail } from '../auth/mailer';
@@ -115,10 +116,14 @@ export function authRouter(ctx: Ctx, opts: AuthRouterOptions = {}): Router {
     if (!setupTokenOk(ctx, body.setupToken)) throw new HttpError(403, 'setup_token', 'That setup code is not right.');
     const email = normalizeEmail(body.email);
     if (!email) throw badRequest('Enter a valid email address.');
-    const password = validatePassword(body.password, email);
+    // The password may be skipped where this computer would then sign in automatically; the
+    // owner can add one later in Settings.
+    const skip = (body.password === undefined || body.password === null || body.password === '') && setupPasswordOptional(ctx, req);
+    const password = skip ? null : validatePassword(body.password, email);
     const displayName = readDisplayName(body.displayName);
-    const passwordHash = await hashPassword(password);
+    const passwordHash = password === null ? null : await hashPassword(password);
     const row = setupOwner(ctx, { email, passwordHash, displayName });
+    if (!passwordHash) setInstanceSetting(ctx.db, SIGN_IN_MODE_KEY, 'home', ctx.now());
     startSession(ctx, req, res, row.id, 'setup');
     const out: AuthUserResponse = { user: rowToUser(row) };
     res.status(201).json(out);
