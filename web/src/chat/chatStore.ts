@@ -8,6 +8,7 @@ import { CONNECTOR_ROUTES, type ApprovalDecision, type ToolApproval } from '../.
 import { api, ApiError, request } from '../lib/api';
 import { postSse } from '../lib/sse';
 import { createStore } from '../lib/store';
+import { readErrorDetail, type AiErrorDetail } from '../../../shared/aiError';
 import { newId } from '../lib/ids';
 import { noteSession, upsertThoughts } from '../state/noteSession';
 import { chatNoteContext, pinTarget, type ChatNoteContext } from './noteContext';
@@ -32,6 +33,8 @@ export interface ChatState {
   streaming: StreamingTurn | null;
   /** Calm one-line notice (limit, AI down, network). */
   notice: string | null;
+  /** What went wrong behind `notice` (shown under "Details"); only while that notice is shown. */
+  noticeDetail: { notice: string; detail: AiErrorDetail } | null;
   /** The memory saved by the last answer, for the "Saved to About you · Undo" chip. */
   memory: { item: Memory; undone: boolean } | null;
   /** Per-message feedback (copied, pinned), keyed by message id. */
@@ -45,7 +48,7 @@ export interface ChatState {
 }
 
 const initial: ChatState = {
-  noteId: null, messages: [], status: 'idle', streaming: null, notice: null, memory: null, flash: {}, draftBack: null,
+  noteId: null, messages: [], status: 'idle', streaming: null, notice: null, noticeDetail: null, memory: null, flash: {}, draftBack: null,
   resumingId: null, deciding: null,
 };
 
@@ -72,6 +75,17 @@ export async function loadChat(noteId: string): Promise<void> {
     if (seq !== loadSeq || chatStore.get().noteId !== noteId) return;
     chatStore.patch({ status: 'error', notice: noticeFor(e, 'The chat could not load. Your note is fine.') });
   }
+}
+
+/** The server's error detail carried by a refused request, if any. */
+function detailOf(e: unknown): AiErrorDetail | null {
+  if (!(e instanceof ApiError) || !e.body || typeof e.body !== 'object') return null;
+  return readErrorDetail((e.body as { errorDetail?: unknown }).errorDetail);
+}
+
+/** The detail behind the notice on screen, or null when the notice is about something else. */
+export function currentNoticeDetail(s: Pick<ChatState, 'notice' | 'noticeDetail'>): AiErrorDetail | null {
+  return s.notice && s.noticeDetail?.notice === s.notice ? s.noticeDetail.detail : null;
 }
 
 export function noticeFor(e: unknown, fallback: string): string {
@@ -120,13 +134,17 @@ export async function sendChat(text: string, opts: SendOptions = {}): Promise<Ch
   };
   let done: ChatMessage | null = null;
   let failed: string | null = null;
+  let failedDetail: AiErrorDetail | null = null;
   try {
     for await (const ev of postSse(ROUTES.noteChat(noteId), body, ac.signal)) {
       if (!still()) break;
       apply(ev);
     }
   } catch (e) {
-    if (!ac.signal.aborted) failed = noticeFor(e, 'The answer did not come through. Try again in a moment.');
+    if (!ac.signal.aborted) {
+      failed = noticeFor(e, 'The answer did not come through. Try again in a moment.');
+      failedDetail = detailOf(e);
+    }
     // The server never saved this message if it refused before streaming.
     if (e instanceof ApiError && still()) {
       chatStore.set((s) => ({ ...s, messages: s.messages.filter((m) => m.id !== mine.id), draftBack: clean }));
@@ -158,6 +176,7 @@ export async function sendChat(text: string, opts: SendOptions = {}): Promise<Ch
         break;
       case 'error':
         failed = ev.error.message || 'The answer stopped partway. Try again.';
+        failedDetail = readErrorDetail(ev.error.errorDetail);
         break;
     }
   }
@@ -170,6 +189,7 @@ export async function sendChat(text: string, opts: SendOptions = {}): Promise<Ch
     messages: finished ? [...s.messages, finished] : s.messages,
     streaming: null,
     notice: failed ?? (ac.signal.aborted && !finished ? 'Stopped.' : s.notice),
+    noticeDetail: failed && failedDetail ? { notice: failed, detail: failedDetail } : failed ? null : s.noticeDetail,
   }));
   return finished;
 }
@@ -238,6 +258,7 @@ export async function decideApproval(
   const body: ApprovalDecision = { decision, argsHash: approval.argsHash };
   let done: ChatMessage | null = null;
   let failed: string | null = null;
+  let failedDetail: AiErrorDetail | null = null;
   let refused = false;
   try {
     for await (const ev of postSse(CONNECTOR_ROUTES.approve(noteId, approval.callId), body, ac.signal)) {
@@ -275,12 +296,14 @@ export async function decideApproval(
           break;
         case 'error':
           failed = ev.error.message || 'The answer stopped partway. Try again.';
+          failedDetail = readErrorDetail(ev.error.errorDetail);
           break;
       }
     }
   } catch (e) {
     if (!ac.signal.aborted) {
       failed = approvalNotice(e);
+      failedDetail = detailOf(e);
       refused = e instanceof ApiError;
     }
   }
@@ -294,6 +317,7 @@ export async function decideApproval(
     resumingId: null,
     deciding: null,
     notice: failed ?? s.notice,
+    noticeDetail: failed && failedDetail ? { notice: failed, detail: failedDetail } : failed ? null : s.noticeDetail,
   }));
   // The server said no before running anything: show what it has now.
   if (refused) await loadChat(noteId);

@@ -12,10 +12,11 @@ import { copyText } from '../threads/actions';
 import { DiagramView } from '../diagrams/DiagramView';
 import { CHAT_QUOTE_EVENT, type ChatQuoteDetail } from '../editor/events';
 import {
-  chatStore, clearChat, decideApproval, dismissMemory, flash, isDrawerPinned, loadChat, pinToMargin, sendChat, setDrawerPinned, stopChat,
+  chatStore, clearChat, currentNoticeDetail, decideApproval, dismissMemory, flash, isDrawerPinned, loadChat, pinToMargin, sendChat, setDrawerPinned, stopChat,
   undoMemory, type StreamingTurn,
 } from './chatStore';
 import { ApprovalCard } from './ApprovalCard';
+import { ErrorDetails } from '../ai/ErrorDetails';
 import type { ToolApproval } from '../../../shared/connectors';
 import { pickStarters } from './starters';
 import { ResizeHandle } from '../panes/ResizeHandle';
@@ -136,6 +137,7 @@ function StreamingMessage({ turn }: { turn: StreamingTurn }) {
 
 export function ChatPanel({ noteId, onClose }: { noteId: string; onClose(): void }) {
   const state = useStore(chatStore, (s) => s);
+  const noticeDetail = currentNoticeDetail(state);
   const meta = useStore(noteSession, (s) => s.meta);
   const ai = useStore(sessionStore, (s) => s.ai);
   const prefs = useStore(sessionStore, (s) => s.prefs);
@@ -327,6 +329,7 @@ export function ChatPanel({ noteId, onClose }: { noteId: string; onClose(): void
       {(state.notice || aiOff) && (
         <p className="chat-notice" role="status" data-testid="chat-notice">
           {aiOff ? (ai?.message ?? 'The AI is resting right now. Your writing still saves as usual.') : state.notice}
+          {!aiOff && noticeDetail && <ErrorDetails detail={noticeDetail} testId="chat-error-details" placement="top" />}
         </p>
       )}
 

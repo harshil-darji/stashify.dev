@@ -192,6 +192,36 @@ describe('ChatPanel', () => {
     await act(async () => { sse.release(3); });
     await waitFor(() => expect(screen.getByTestId('chat-notice').textContent).toContain('trouble'));
     expect(screen.getAllByTestId('chat-message')).toHaveLength(1);
+    // No detail from the server: no Details link.
+    expect(screen.queryByTestId('chat-error-details-link')).toBeNull();
+  });
+
+  it('a model failure shows the friendly line with a Details popover', async () => {
+    routes.push(history([]));
+    const sse = gatedSse([
+      { type: 'start', requestId: 'x', messageId: 'ai-4' },
+      {
+        type: 'error',
+        error: {
+          error: 'model_error', message: 'The model had trouble answering. Try again in a moment.',
+          errorDetail: { engine: 'OpenAI-compatible', model: 'gpt-x', status: 401, code: 'auth', message: 'The AI service rejected the API key.', hint: 'Check the API key in Settings › AI.' },
+        },
+      },
+    ]);
+    routes.push((c) => (c.method === 'POST' && c.url.endsWith('/chat') ? sse.response : undefined));
+    render(<ChatPanel noteId={NOTE} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getAllByTestId('chat-starter')).toHaveLength(3));
+    fireEvent.click(screen.getAllByTestId('chat-starter')[0]);
+    await act(async () => { sse.release(2); });
+    await waitFor(() => expect(screen.getByTestId('chat-notice').textContent).toContain('The model had trouble answering.'));
+    fireEvent.click(screen.getByTestId('chat-error-details-link'));
+    const pop = screen.getByTestId('chat-error-details');
+    expect(within(pop).getByTestId('chat-error-details-status').textContent).toBe('401');
+    expect(within(pop).getByTestId('chat-error-details-engine').textContent).toBe('OpenAI-compatible · gpt-x');
+    expect(within(pop).getByTestId('chat-error-details-hint').textContent).toContain('Check the API key');
+    // Another notice (here: a stop) takes the Details link away with the old line.
+    act(() => { chatStore.patch({ notice: 'Stopped.' }); });
+    expect(screen.queryByTestId('chat-error-details-link')).toBeNull();
   });
 
   it('copy and pin to margin', async () => {
