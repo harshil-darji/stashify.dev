@@ -75,7 +75,8 @@ test.describe('diagrams', () => {
     const full = page.getByTestId('diagram-full');
     await expect(full).toBeVisible();
     await expect(full).toHaveAttribute('role', 'dialog');
-    const box = await full.locator('svg').first().boundingBox();
+    // The drawing, not the first svg in the panel (that is the close button's icon).
+    const box = await full.locator('.dgm-svg svg').boundingBox();
     const small = await diagram.locator('.dgm-svg svg').boundingBox();
     expect(box && small && box.width > small.width).toBeTruthy();
 
