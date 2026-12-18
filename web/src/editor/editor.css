@@ -407,6 +407,46 @@
 .ed-tb-input::placeholder { color: var(--faint); }
 .ed-tb-input:focus-visible { outline: 2px solid var(--anchor); outline-offset: 0; }
 
+/* ---------- link popover ---------- */
+.ed-linkpop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-popover, 40);
+  display: flex;
+  align-items: center;
+  max-width: min(480px, calc(100vw - 16px));
+  padding: 4px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font-family: var(--font-user);
+  font-size: var(--ui-size, 13.5px);
+  color: var(--graphite);
+  opacity: 0;
+}
+.ed-linkpop.is-placed { opacity: 1; animation: ed-pop var(--dur, 180ms) var(--ease); }
+.ed-linkpop-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ed-linkpop-url {
+  min-width: 0;
+  max-width: 260px;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+}
+.ed-linkpop-url:hover { text-decoration-color: var(--anchor); }
+.ed-linkpop-url:focus-visible { outline: 2px solid var(--anchor); outline-offset: 1px; border-radius: 4px; }
+.ed-linkpop-url.is-bad { color: var(--faint); text-decoration: none; }
+.ed-linkpop-form { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ed-linkpop-input { width: min(300px, 60vw); }
+.ed-linkpop-error { flex-basis: 100%; margin: 2px 4px 0; font-size: var(--ui-small, 12px); color: var(--danger, var(--ink-rust)); }
+
 /* ---------- slash menu ---------- */
 .ed-slash {
   position: fixed;
@@ -528,11 +568,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ed-toolbar, .ed-slash, .ed-math { animation: none; }
+  .ed-toolbar, .ed-slash, .ed-math, .ed-linkpop.is-placed { animation: none; }
   .ed-width-handle, .ed-width-grip, .ed-tb-btn { transition: none; }
 }
 
 @media print {
-  .ed-width-handle, .ed-toolbar, .ed-slash, .ed-math { display: none !important; }
+  .ed-width-handle, .ed-toolbar, .ed-slash, .ed-math, .ed-linkpop { display: none !important; }
   .ed-prose { padding-bottom: 0; min-height: 0; }
 }

@@ -4,10 +4,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { makeEditor, paste } from '../../web/src/editor/testHarness';
-import { MOD_HELD_CLASS, isAllowedLinkTarget, linkClickKey } from '../../web/src/editor/extensions/links';
+import { createElement } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MOD_HELD_CLASS, isAllowedLinkTarget, linkAtCaret, linkClickKey, linkRangeAt } from '../../web/src/editor/extensions/links';
+import { LinkPopover } from '../../web/src/editor/LinkPopover';
 
 const editors: Editor[] = [];
 afterEach(() => {
+  cleanup();
   for (const e of editors.splice(0)) e.destroy();
   vi.restoreAllMocks();
   document.body.innerHTML = '';
@@ -130,5 +134,78 @@ describe('clicking a link in the note', () => {
     expect(editor.view.dom.classList.contains(MOD_HELD_CLASS)).toBe(true);
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', ctrlKey: false }));
     expect(editor.view.dom.classList.contains(MOD_HELD_CLASS)).toBe(false);
+  });
+});
+
+describe('the link under the caret', () => {
+  // "Read " is positions 1-6, "the tables" 6-16.
+  it('finds the whole link from any position in it', async () => {
+    const editor = await noteWithLink('https://example.org/tables');
+    expect(linkRangeAt(editor, 9)).toEqual({ from: 6, to: 16, href: 'https://example.org/tables' });
+    expect(linkRangeAt(editor, 3)).toBeNull();
+  });
+
+  it('counts the caret inside a link or at its end, not before it or in a selection', async () => {
+    const editor = await noteWithLink('https://example.org/tables');
+    editor.commands.setTextSelection(9);
+    expect(linkAtCaret(editor)?.href).toBe('https://example.org/tables');
+    editor.commands.setTextSelection(16);
+    expect(linkAtCaret(editor)).not.toBeNull();
+    editor.commands.setTextSelection(6);
+    expect(linkAtCaret(editor)).toBeNull();
+    editor.commands.setTextSelection({ from: 7, to: 10 });
+    expect(linkAtCaret(editor)).toBeNull();
+  });
+});
+
+describe('the link popover', () => {
+  async function withPopover(href: string) {
+    const editor = await noteWithLink(href);
+    render(createElement(LinkPopover, { editor }));
+    editor.view.dom.tabIndex = 0; // jsdom only focuses elements it knows are focusable
+    await act(async () => {
+      editor.view.dom.focus();
+      editor.commands.setTextSelection(9);
+    });
+    return editor;
+  }
+
+  it('shows the address with Open, Copy, Edit and Remove while the caret is in a link', async () => {
+    await withPopover('https://example.org/tables');
+    const url = screen.getByTestId('link-popover-url');
+    expect(url.getAttribute('href')).toBe('https://example.org/tables');
+    expect(url.getAttribute('target')).toBe('_blank');
+    expect(url.getAttribute('rel')).toBe('noopener noreferrer');
+    for (const id of ['link-open', 'link-copy', 'link-edit', 'link-remove']) expect(screen.getByTestId(id)).toBeTruthy();
+  });
+
+  it('Open opens a new tab; Remove unlinks the words', async () => {
+    const editor = await withPopover('https://example.org/tables');
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    fireEvent.click(screen.getByTestId('link-open'));
+    expect(open).toHaveBeenCalledWith('https://example.org/tables', '_blank', 'noopener,noreferrer');
+    await act(async () => { fireEvent.click(screen.getByTestId('link-remove')); });
+    expect(editor.view.dom.querySelector('a')).toBeNull();
+    expect(editor.getText()).toBe('Read the tables first.');
+  });
+
+  it('Edit saves a cleaned-up address and refuses a script one', async () => {
+    const editor = await withPopover('https://example.org/tables');
+    await act(async () => { fireEvent.click(screen.getByTestId('link-edit')); });
+    const input = screen.getByTestId('link-popover-input') as HTMLInputElement;
+    expect(input.value).toBe('https://example.org/tables');
+    fireEvent.change(input, { target: { value: 'javascript:alert(1)' } });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    expect(screen.getByTestId('link-popover-error')).toBeTruthy();
+    expect(editor.view.dom.querySelector('a')!.getAttribute('href')).toBe('https://example.org/tables');
+    fireEvent.change(input, { target: { value: 'example.org/charts' } });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    expect(editor.view.dom.querySelector('a')!.getAttribute('href')).toBe('https://example.org/charts');
+  });
+
+  it('a link that cannot be opened says so and offers no Open', async () => {
+    await withPopover('javascript:alert(1)');
+    expect(screen.getByTestId('link-popover-url').textContent).toMatch(/can.t be opened/);
+    expect((screen.getByTestId('link-open') as HTMLButtonElement).disabled).toBe(true);
   });
 });

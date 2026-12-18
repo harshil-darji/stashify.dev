@@ -1,5 +1,5 @@
 // OWNER: S06 editor. The writing surface (Tiptap + Collaboration on the note's Y.Doc).
-// Publishes the editor instance to noteSession.editor. Renders SelectionToolbar.
+// Publishes the editor instance to noteSession.editor. Renders SelectionToolbar and LinkPopover.
 import { useEffect } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import 'katex/dist/katex.min.css';
@@ -11,6 +11,7 @@ import { SelectionToolbar } from './SelectionToolbar';
 import { SlashMenu } from './SlashMenu';
 import { MathEditor } from './MathEditor';
 import { PageWidthHandles } from './PageWidthHandles';
+import { LinkPopover } from './LinkPopover';
 
 export interface EditorProps {
   noteId: string;
@@ -59,6 +60,7 @@ export function NoteEditor({ noteId, ydoc, editable = true, placeholder, widthHa
     <div className="ed-root" data-testid="editor" data-editable={editable ? 'true' : 'false'}>
       {widthHandles && editable && <PageWidthHandles />}
       <EditorContent editor={editor} className="ed-content" />
+      {editor && <LinkPopover editor={editor} />}
       {editor && editable && (
         <>
           <SelectionToolbar editor={editor} />

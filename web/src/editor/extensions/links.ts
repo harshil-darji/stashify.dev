@@ -3,7 +3,7 @@
 // tab, and in a read-only note a plain click opens it too. Typed or pasted URLs and Markdown
 // [text](url) links become links. Only http, https and mailto targets are ever linked or opened
 // (shared/url.ts); anything else stays plain words.
-import { Extension } from '@tiptap/core';
+import { Extension, getMarkRange, type Editor } from '@tiptap/core';
 import type { LinkOptions } from '@tiptap/extension-link';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
@@ -100,4 +100,42 @@ export function linkClickExtension() {
       ];
     },
   });
+}
+
+/** A link in the note: its text range and target. */
+export interface LinkRange {
+  from: number;
+  to: number;
+  href: string;
+}
+
+/** The whole link around a document position (at its start, inside or at its end), if any. */
+export function linkRangeAt(editor: Editor, pos: number): LinkRange | null {
+  const type = editor.schema.marks.link;
+  if (!type || pos < 0 || pos > editor.state.doc.content.size) return null;
+  const $pos = editor.state.doc.resolve(pos);
+  const range = getMarkRange($pos, type);
+  if (!range) return null;
+  const mark = editor.state.doc.nodeAt(range.from)?.marks.find((m) => m.type === type);
+  const href = typeof mark?.attrs.href === 'string' ? mark.attrs.href : '';
+  return { from: range.from, to: range.to, href };
+}
+
+/** The link the caret sits in (an empty selection inside it, or right at its end), if any. */
+export function linkAtCaret(editor: Editor): LinkRange | null {
+  const { selection } = editor.state;
+  if (!selection.empty) return null;
+  const range = linkRangeAt(editor, selection.from);
+  if (!range || selection.from <= range.from || selection.from > range.to) return null;
+  return range;
+}
+
+/** The link that a link element in this editor's DOM belongs to. */
+export function linkRangeOfElement(editor: Editor, el: HTMLElement): LinkRange | null {
+  try {
+    const pos = editor.view.posAtDOM(el, 0);
+    return linkRangeAt(editor, pos);
+  } catch {
+    return null;
+  }
 }

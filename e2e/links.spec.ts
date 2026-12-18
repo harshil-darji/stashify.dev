@@ -1,5 +1,6 @@
-// Links open from the note: Cmd/Ctrl-click opens one in a new tab. Nothing here reaches the
-// network: every request that isn't for the app itself is answered with a tiny stub page.
+// Links open from the note: Cmd/Ctrl-click, or the link popover a plain click or a resting
+// pointer brings up. Nothing here reaches the network: every request that isn't for the app
+// itself is answered with a tiny stub page.
 import type { BrowserContext, Locator } from '@playwright/test';
 import { test, expect, sel, typeAtEnd } from './fixtures/test';
 
@@ -68,6 +69,64 @@ test.describe('links in the note', () => {
     await expect(link).toHaveAttribute('href', NOTE_LINK);
     await expectSafeTarget(link);
     await expectOpens(context, () => link.click({ modifiers: ['ControlOrMeta'] }), NOTE_LINK);
+  });
+
+  test('a plain click places the caret; the popover shows the URL and opens it', async ({ page, context, signIn, createNote, openNote }) => {
+    await signIn();
+    await openNote(await createNote({ title: 'Walk', markdown: NOTE_MD }));
+    const link = page.locator(`${sel.editor} a`, { hasText: 'the tide tables' });
+    const opened = await pagesOpenedBy(context, () => link.click());
+    expect(opened).toBe(0);
+    // The caret is in the link, so typing edits it.
+    const popover = page.getByTestId('link-popover');
+    await expect(popover).toBeVisible();
+    await expect(popover.getByTestId('link-popover-url')).toHaveText(NOTE_LINK);
+    await expectOpens(context, () => popover.getByTestId('link-open').click(), NOTE_LINK);
+  });
+
+  test('resting the pointer on a link shows its popover; Copy copies the address', async ({ page, context, signIn, createNote, openNote }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await signIn();
+    await openNote(await createNote({ title: 'Walk', markdown: NOTE_MD }));
+    await page.locator(sel.editor).getByText('Pack a flask.').click();
+    const popover = page.getByTestId('link-popover');
+    await expect(popover).toHaveCount(0);
+    await page.locator(`${sel.editor} a`, { hasText: 'the tide tables' }).hover();
+    await expect(popover).toBeVisible();
+    await expect(popover.getByTestId('link-popover-url')).toHaveAttribute('href', NOTE_LINK);
+    await expectSafeTarget(popover.getByTestId('link-popover-url'));
+    await popover.getByTestId('link-copy').click();
+    await expect(popover.getByTestId('link-copy')).toHaveText('Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(NOTE_LINK);
+    // Moving away hides it again.
+    await page.locator(sel.title).hover();
+    await expect(popover).toHaveCount(0);
+  });
+
+  test('the popover edits and removes a link', async ({ page, signIn, createNote, openNote }) => {
+    await signIn();
+    await openNote(await createNote({ title: 'Walk', markdown: NOTE_MD }));
+    const link = page.locator(`${sel.editor} a`, { hasText: 'the tide tables' });
+    await link.click();
+    const popover = page.getByTestId('link-popover');
+    await popover.getByTestId('link-edit').click();
+    const input = popover.getByTestId('link-popover-input');
+    await expect(input).toHaveValue(NOTE_LINK);
+    await input.fill('example.org/charts');
+    await input.press('Enter');
+    await expect(page.locator(`${sel.editor} a`, { hasText: 'the tide tables' })).toHaveAttribute('href', 'https://example.org/charts');
+    // A script URL is refused and the link keeps its address.
+    await page.locator(`${sel.editor} a`, { hasText: 'the tide tables' }).click();
+    await popover.getByTestId('link-edit').click();
+    await input.fill('javascript:alert(1)');
+    await input.press('Enter');
+    await expect(popover.getByTestId('link-popover-error')).toBeVisible();
+    await input.press('Escape');
+    await expect(page.locator(`${sel.editor} a`, { hasText: 'the tide tables' })).toHaveAttribute('href', 'https://example.org/charts');
+    await page.locator(`${sel.editor} a`, { hasText: 'the tide tables' }).click();
+    await popover.getByTestId('link-remove').click();
+    await expect(page.locator(`${sel.editor} a`)).toHaveCount(0);
+    await expect(page.locator(sel.editor)).toContainText('Check the tide tables before the walk.');
   });
 
   test('typed URLs and Markdown links become links; script links never do', async ({ page, context, signIn, createNote, openNote }) => {
