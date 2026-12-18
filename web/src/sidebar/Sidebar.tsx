@@ -12,6 +12,7 @@ import { sessionStore } from '../state/session';
 import { noteSession } from '../state/noteSession';
 import { APP_NAME } from '../../../shared/brand';
 import { PAGES } from '../../../shared/api';
+import { ResizeHandle } from '../panes/ResizeHandle';
 import type { Folder } from '../../../shared/types';
 import { exportMarkdown, printPdf, downloadText } from '../share/exportNote';
 import {
@@ -221,6 +222,7 @@ function SidebarPanel({ onClose }: { onClose(): void }) {
         </div>
 
         <AccountMenu onNavigate={afterNav} />
+        <ResizeHandle pane="sidebar" grows="right" />
       </aside>
     </>
   );
